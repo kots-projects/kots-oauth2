@@ -5,6 +5,10 @@ on:
     branches: [master]
     tags: [v*]
 
+env:
+  REGISTRY_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+  COURSIER_TTL: 0s
+
 jobs:
   publish:
     runs-on: ubuntu-latest
