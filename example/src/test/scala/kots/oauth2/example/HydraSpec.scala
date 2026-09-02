@@ -83,6 +83,7 @@ class HydraSpec extends CatsEffectSuite {
               IO.pure(Right(published)),
               unsafe(kots.oauth2.core.Issuer.from(document.issuer)),
               clock,
+              unsafe(kots.oauth2.core.Audience.from(document.issuer)),
               tokenTypes = Set(kots.oauth2.jose.Jwt.AccessTokenType, "JWT")
             )
             accepted <- guard.verify(

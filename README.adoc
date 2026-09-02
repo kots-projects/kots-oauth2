@@ -117,7 +117,7 @@ Guarding a resource, with a signed token or an opaque one:
 
 [source,scala]
 ----
-val signed = new BearerGuard[IO](keys, issuer, clock)
+val signed = new BearerGuard[IO](keys, issuer, clock, audience)
 val opaque = new IntrospectionGuard[IO](http, uri("https://issuer.example/introspection"), resourceId, secret, clock)
 
 signed.verify(authorization, required)                           // scheme read regardless of case
