@@ -16,12 +16,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/kots-secrets
+          path: kots-secrets
+          token: ${{ secrets.SIBLINGS_TOKEN }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
           cache: sbt
       - uses: sbt/setup-sbt@v1
+      - name: publish the secrets library
+        working-directory: kots-secrets
+        run: sbt -batch +core/publishLocal
       - name: lint
         run: sbt -batch scalafmtCheckAll scalafmtSbtCheck "scalafixAll --check"
       - name: database

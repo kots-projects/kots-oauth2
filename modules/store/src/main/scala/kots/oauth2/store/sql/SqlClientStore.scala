@@ -23,8 +23,13 @@ import kots.oauth2.jose.Jwks
 import kots.oauth2.store.Client
 import kots.oauth2.store.ClientStore
 import kots.oauth2.store.sql.Sql._
+import kots.secrets.Binding
+import kots.secrets.SealedText
 
-final class SqlClientStore[F[_]: MonadCancelThrow] private (database: Database[F]) extends ClientStore[F] {
+final class SqlClientStore[F[_]: MonadCancelThrow] private (
+    database: Database[F],
+    sealer: Option[SealedText]
+) extends ClientStore[F] {
 
   def find(id: ClientId): F[Option[Client]] = database.session.use { session =>
     session
@@ -32,7 +37,11 @@ final class SqlClientStore[F[_]: MonadCancelThrow] private (database: Database[F
         SqlClientStore.Row
       )
       .flatMap(_.headOption.traverse { row =>
-        keysOf(session, row._1).flatMap(keys => required(SqlClientStore.client(row, keys)))
+        for {
+          opened <- row._7.traverse(reveal(row._1, _))
+          keys <- keysOf(session, row._1)
+          found <- required(SqlClientStore.client(row.copy(_7 = opened), keys))
+        } yield found
       })
   }
 
@@ -46,7 +55,7 @@ final class SqlClientStore[F[_]: MonadCancelThrow] private (database: Database[F
             param(client.authMethod.value),
             param(client.secretHash.map(_.value)),
             param(client.registrationTokenHash.map(_.value)),
-            param(client.secret.map(_.value)),
+            param(client.secret.map(secret => conceal(client.id.value, secret.value))),
             param(client.certificateSubject.map(_.value)),
             param(client.certificateThumbprint.map(_.value)),
             param(client.grantTypes.map(_.value).toList.sorted.mkString(" ")),
@@ -67,6 +76,32 @@ final class SqlClientStore[F[_]: MonadCancelThrow] private (database: Database[F
   }
 
   def delete(id: ClientId): F[Unit] = database.transaction.use(remove(_, id))
+
+  private def conceal(owner: String, plain: String): String =
+    sealer.fold(plain)(_.seal(plain, SqlClientStore.binding(owner)))
+
+  private def reveal(owner: String, stored: String): F[String] =
+    sealer.fold(stored.pure[F])(
+      _.open(stored, SqlClientStore.binding(owner))
+        .leftMap(error =>
+          new IllegalStateException(s"the secret of client $owner does not open: $error"): Throwable
+        )
+        .liftTo[F]
+    )
+
+  private def sealPlain: F[Unit] = sealer.traverse_ { sealed0 =>
+    database.transaction.use { transaction =>
+      transaction
+        .query(
+          sql"SELECT client_id, secret FROM clients WHERE secret IS NOT NULL AND secret NOT LIKE ${param(SealedText.Marker + "%")}"
+        )(SqlClientStore.Plain)
+        .flatMap(_.traverse_ { case (owner, plain) =>
+          transaction.execute(
+            sql"UPDATE clients SET secret = ${param(sealed0.seal(plain, SqlClientStore.binding(owner)))} WHERE client_id = ${param(owner)}"
+          )
+        })
+    }
+  }
 
   private def remove(session: Session[F], id: ClientId): F[Unit] = ClientRows.removeClient(session, id)
 
@@ -114,6 +149,10 @@ object SqlClientStore {
     Decoder[Boolean]
   ).tupled
 
+  private val Plain: Decoder[(String, String)] = (Decoder[String], Decoder[String]).tupled
+
+  private def binding(owner: String): Binding = Binding(owner, "secret")
+
   private def split(joined: String): List[String] = joined.split(' ').toList.filter(_.nonEmpty)
 
   private def client(row: Row, keys: Jwks): Either[ParseFailure, Client] =
@@ -159,5 +198,14 @@ object SqlClientStore {
     }
 
   def create[F[_]: MonadCancelThrow](database: Database[F]): Either[String, F[SqlClientStore[F]]] =
-    Schema.applied(database, new SqlClientStore(database))
+    Schema.applied(database, new SqlClientStore(database, None))
+
+  /** Seals the client secrets at rest, sealing the plaintext rows found. */
+  def sealedBy[F[_]: MonadCancelThrow](
+      database: Database[F],
+      sealer: SealedText
+  ): Either[String, F[SqlClientStore[F]]] =
+    Schema
+      .applied(database, new SqlClientStore(database, Some(sealer)))
+      .map(_.flatTap(_.sealPlain))
 }
