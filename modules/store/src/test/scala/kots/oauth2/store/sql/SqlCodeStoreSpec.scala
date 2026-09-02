@@ -39,6 +39,7 @@ abstract class SqlCodeStoreSpec(backend: Backend) extends CatsEffectSuite {
     code = code,
     clientId = unsafe(ClientId.from("client-1")),
     redirectUri = unsafe(RedirectUri.from("https://client.example/cb")),
+    redirectSupplied = true,
     subject = unsafe(Subject.from("user-1")),
     scopes = unsafe(Scopes.parse("read")),
     details = AuthorizationDetails.of(
@@ -86,6 +87,13 @@ abstract class SqlCodeStoreSpec(backend: Backend) extends CatsEffectSuite {
       assertEquals(first, Some(record))
       assertEquals(second, None)
     }
+  }
+
+  stores.test("a code remembers that its request carried no redirect uri") { case (store, _) =>
+    for {
+      _ <- store.save(record.copy(redirectSupplied = false))
+      consumed <- store.consume(code)
+    } yield assertEquals(consumed.map(_.redirectSupplied), Some(false))
   }
 
   stores.test("an expired code is not consumable") { case (store, moment) =>

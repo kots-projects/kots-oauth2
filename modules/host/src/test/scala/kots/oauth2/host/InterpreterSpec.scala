@@ -97,6 +97,7 @@ class InterpreterSpec extends CatsEffectSuite {
     code = unsafe(AuthorizationCode.from("code-1")),
     clientId = clientId,
     redirectUri = unsafe(RedirectUri.from("https://client.example/cb")),
+    redirectSupplied = false,
     subject = unsafe(Subject.from("user-1")),
     scopes = unsafe(Scopes.parse("read")),
     details = AuthorizationDetails.empty,
@@ -728,6 +729,7 @@ class InterpreterSpec extends CatsEffectSuite {
               "grant_type" -> "authorization_code",
               "code" -> query("code"),
               "code_verifier" -> verifier.value,
+              "redirect_uri" -> "https://client.example/cb",
               "client_id" -> clientId.value
             ),
             Some("s3cret")
@@ -904,6 +906,7 @@ class InterpreterSpec extends CatsEffectSuite {
               "grant_type" -> "authorization_code",
               "code" -> query("code"),
               "code_verifier" -> verifier.value,
+              "redirect_uri" -> "https://client.example/cb",
               "client_id" -> clientId.value
             ),
             Some("s3cret")

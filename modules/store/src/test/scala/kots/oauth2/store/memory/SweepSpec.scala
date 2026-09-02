@@ -45,6 +45,7 @@ class SweepSpec extends CatsEffectSuite {
       code = unsafe(AuthorizationCode.from(name)),
       clientId = clientId,
       redirectUri = unsafe(RedirectUri.from("https://client.example/cb")),
+      redirectSupplied = false,
       subject = unsafe(Subject.from("user-1")),
       scopes = unsafe(Scopes.parse("read")),
       details = AuthorizationDetails.empty,

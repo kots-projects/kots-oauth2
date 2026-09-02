@@ -50,6 +50,7 @@ class RecordsSpec extends ScalaCheckSuite {
     code = unsafe(AuthorizationCode.from("code-1")),
     clientId = client.id,
     redirectUri = unsafe(RedirectUri.from("https://client.example/cb")),
+    redirectSupplied = false,
     subject = unsafe(Subject.from("user-1")),
     scopes = unsafe(Scopes.parse("read")),
     details = AuthorizationDetails.empty,

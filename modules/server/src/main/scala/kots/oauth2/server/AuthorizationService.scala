@@ -42,9 +42,11 @@ final class AuthorizationService[F[_]: Monad](
     validate(request, client).fold(
       errors => errors.head.asLeft.pure[F],
       { case (redirectUri, scopes, pkce) =>
+        val supplied = request.redirectUri.isDefined
         consent.decide(request.clientId, subject, scopes).flatMap {
           case false => (OAuth2Error.AccessDenied(): OAuth2Error).asLeft.pure[F]
-          case true  => mint(request.clientId, redirectUri, subject, scopes, details, pkce, request.resource)
+          case true  =>
+            mint(request.clientId, redirectUri, supplied, subject, scopes, details, pkce, request.resource)
         }
       }
     )
@@ -85,6 +87,7 @@ final class AuthorizationService[F[_]: Monad](
   private def mint(
       clientId: ClientId,
       redirectUri: RedirectUri,
+      supplied: Boolean,
       subject: Subject,
       scopes: Scopes,
       details: AuthorizationDetails,
@@ -108,6 +111,7 @@ final class AuthorizationService[F[_]: Monad](
                 code = code,
                 clientId = clientId,
                 redirectUri = redirectUri,
+                redirectSupplied = supplied,
                 subject = subject,
                 scopes = scopes,
                 details = details,

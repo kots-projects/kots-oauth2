@@ -53,6 +53,7 @@ class MemoryStoresSpec extends CatsEffectSuite {
       code = unsafe(AuthorizationCode.from(name)),
       clientId = client.id,
       redirectUri = unsafe(kots.oauth2.core.RedirectUri.from("https://client.example/cb")),
+      redirectSupplied = false,
       subject = unsafe(Subject.from("user-1")),
       scopes = unsafe(Scopes.parse("read")),
       details = AuthorizationDetails.empty,

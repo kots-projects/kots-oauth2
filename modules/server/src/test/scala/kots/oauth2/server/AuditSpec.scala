@@ -62,6 +62,7 @@ class AuditSpec extends CatsEffectSuite {
     code = unsafe(AuthorizationCode.from("code-1")),
     clientId = clientId,
     redirectUri = callback,
+    redirectSupplied = false,
     subject = subject,
     scopes = unsafe(Scopes.parse("read")),
     details = AuthorizationDetails.empty,
