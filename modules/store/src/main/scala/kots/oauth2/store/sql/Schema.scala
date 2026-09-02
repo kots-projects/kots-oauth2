@@ -106,6 +106,10 @@ object Schema {
       8,
       "ALTER TABLE tokens ADD COLUMN jkt VARCHAR(512);" +
         "ALTER TABLE tokens ADD COLUMN x5t VARCHAR(512)"
+    ),
+    Migration(
+      9,
+      "ALTER TABLE codes ADD COLUMN redirect_supplied BOOLEAN DEFAULT TRUE NOT NULL"
     )
   )
 }

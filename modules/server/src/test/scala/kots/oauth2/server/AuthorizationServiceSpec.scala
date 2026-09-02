@@ -204,6 +204,7 @@ class AuthorizationServiceSpec extends CatsEffectSuite {
       assert(issued.isRight)
       assertEquals(record.map(_.clientId), Some(clientId))
       assertEquals(record.map(_.redirectUri), Some(callback))
+      assertEquals(record.map(_.redirectSupplied), Some(true))
       assertEquals(record.map(_.subject), Some(subject))
       assertEquals(record.map(_.scopes), Some(unsafe(Scopes.parse("read"))))
       assertEquals(record.map(_.pkce), Some(Some(pkce)))
@@ -294,7 +295,10 @@ class AuthorizationServiceSpec extends CatsEffectSuite {
         AuthorizationDetails.empty
       )
       record <- issued.fold(_ => IO.pure(None), codes.consume)
-    } yield assertEquals(record.map(_.redirectUri), Some(callback))
+    } yield {
+      assertEquals(record.map(_.redirectUri), Some(callback))
+      assertEquals(record.map(_.redirectSupplied), Some(false))
+    }
   }
 
   test("issuance refuses a scope the client does not have") {

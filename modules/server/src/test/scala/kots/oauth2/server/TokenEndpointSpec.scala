@@ -60,6 +60,7 @@ class TokenEndpointSpec extends CatsEffectSuite {
       code = unsafe(AuthorizationCode.from(name)),
       clientId = clientId,
       redirectUri = callback,
+      redirectSupplied = false,
       subject = subject,
       scopes = unsafe(Scopes.parse("read")),
       details = AuthorizationDetails.empty,

@@ -308,7 +308,7 @@ final class TokenService[F[_]: Monad](
       _ <- request.redirectUri match {
         case Some(uri) =>
           Either.cond(RedirectUri.matches(Set(record.redirectUri), uri), (), TokenService.rejected)
-        case None => Right(())
+        case None => Either.cond(!record.redirectSupplied, (), TokenService.rejected)
       }
       _ <- record.pkce match {
         case Some(pkce) => Pkce.verify(pkce, request.verifier)

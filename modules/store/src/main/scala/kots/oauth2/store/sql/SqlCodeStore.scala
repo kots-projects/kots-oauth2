@@ -73,10 +73,11 @@ final class SqlCodeStore[F[_]: MonadCancelThrow] private (database: Database[F],
 
   private def insertRecord(session: Session[F], record: CodeRecord): F[Unit] =
     session.execute(
-      sql"INSERT INTO codes(code, client_id, redirect_uri, subject, scopes, challenge, challenge_method, expires_at, resource) ${values(
+      sql"INSERT INTO codes(code, client_id, redirect_uri, redirect_supplied, subject, scopes, challenge, challenge_method, expires_at, resource) ${values(
           param(record.code.value),
           param(record.clientId.value),
           param(record.redirectUri.value),
+          param(record.redirectSupplied),
           param(record.subject.value),
           param(Wire[Scopes].encode(record.scopes)),
           param(record.pkce.map(_.challenge.value)),
@@ -89,7 +90,7 @@ final class SqlCodeStore[F[_]: MonadCancelThrow] private (database: Database[F],
   private def selectOne(session: Session[F], code: AuthorizationCode): F[Option[CodeRecord]] =
     session
       .query(
-        sql"SELECT code, client_id, redirect_uri, subject, scopes, challenge, challenge_method, expires_at, resource FROM codes WHERE code = ${param(code.value)}"
+        sql"SELECT code, client_id, redirect_uri, redirect_supplied, subject, scopes, challenge, challenge_method, expires_at, resource FROM codes WHERE code = ${param(code.value)}"
       )(SqlCodeStore.Row)
       .flatMap(_.headOption.traverse { row =>
         DetailRows
@@ -101,12 +102,13 @@ final class SqlCodeStore[F[_]: MonadCancelThrow] private (database: Database[F],
 object SqlCodeStore {
 
   private type Row =
-    (String, String, String, String, String, Option[String], Option[String], Instant, Option[String])
+    (String, String, String, Boolean, String, String, Option[String], Option[String], Instant, Option[String])
 
   private val Row: Decoder[Row] = (
     Decoder[String],
     Decoder[String],
     Decoder[String],
+    Decoder[Boolean],
     Decoder[String],
     Decoder[String],
     Decoder[Option[String]],
@@ -117,7 +119,7 @@ object SqlCodeStore {
 
   private def record(row: Row, details: AuthorizationDetails): Either[ParseFailure, CodeRecord] =
     row match {
-      case (code, clientId, redirectUri, subject, scopes, challenge, method, expiresAt, resource) =>
+      case (code, clientId, redirectUri, supplied, subject, scopes, challenge, method, expiresAt, resource) =>
         for {
           parsedCode <- AuthorizationCode.from(code)
           client <- ClientId.from(clientId)
@@ -128,7 +130,18 @@ object SqlCodeStore {
             (CodeChallenge.from(raw), CodeChallengeMethod.from(method.getOrElse(""))).mapN(Pkce(_, _))
           )
           indicator <- resource.traverse(ResourceIndicator.from)
-        } yield CodeRecord(parsedCode, client, redirect, owner, granted, details, pkce, expiresAt, indicator)
+        } yield CodeRecord(
+          parsedCode,
+          client,
+          redirect,
+          supplied,
+          owner,
+          granted,
+          details,
+          pkce,
+          expiresAt,
+          indicator
+        )
     }
 
   def create[F[_]: MonadCancelThrow](

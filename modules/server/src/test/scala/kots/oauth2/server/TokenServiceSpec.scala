@@ -73,6 +73,7 @@ class TokenServiceSpec extends CatsEffectSuite {
       name: String,
       client: ClientId = clientId,
       redirect: RedirectUri = callback,
+      supplied: Boolean = false,
       challenge: Option[Pkce] = Some(pkce),
       expiresAt: Instant = Start.plusSeconds(60L)
   ): CodeRecord =
@@ -80,6 +81,7 @@ class TokenServiceSpec extends CatsEffectSuite {
       code = unsafe(AuthorizationCode.from(name)),
       clientId = client,
       redirectUri = redirect,
+      redirectSupplied = supplied,
       subject = subject,
       scopes = unsafe(Scopes.parse("read")),
       details = AuthorizationDetails.empty,
@@ -573,6 +575,30 @@ class TokenServiceSpec extends CatsEffectSuite {
     } yield assert(result.isRight)
   }
 
+  test("exchange refuses a request without the redirect uri the authorization carried") {
+    for {
+      triple <- setup(record("code-1", supplied = true))
+      (service, _, _) = triple
+      result <- service.authorizationCode(request("code-1", verifier), client())
+    } yield assertEquals(result.left.toOption.map(_.code), Some("invalid_grant"))
+  }
+
+  test("exchange accepts the redirect uri the authorization carried") {
+    for {
+      triple <- setup(record("code-1", supplied = true))
+      (service, _, _) = triple
+      result <- service.authorizationCode(request("code-1", verifier, Some(callback)), client())
+    } yield assert(result.isRight)
+  }
+
+  test("exchange accepts a request without redirect uri when authorization carried none") {
+    for {
+      triple <- setup(record("code-1", supplied = false))
+      (service, _, _) = triple
+      result <- service.authorizationCode(request("code-1", verifier), client())
+    } yield assert(result.isRight)
+  }
+
   test("exchange refuses a wrong code verifier") {
     for {
       triple <- setup(record("code-1"))
@@ -886,7 +912,15 @@ class TokenServiceSpec extends CatsEffectSuite {
         entropy,
         LifetimePolicy.defaults
       )
-      barrierFree = new TokenService[IO](codes, tokens, grants, devices, clock, entropy, LifetimePolicy.defaults)
+      barrierFree = new TokenService[IO](
+        codes,
+        tokens,
+        grants,
+        devices,
+        clock,
+        entropy,
+        LifetimePolicy.defaults
+      )
       first <- barrierFree.authorizationCode(request("code-1", verifier), client())
       issued = first.toOption.get
       refresh = TokenRequest.Refresh(issued.refreshToken.get, None, clientId)

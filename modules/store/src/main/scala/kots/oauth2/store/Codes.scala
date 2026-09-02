@@ -16,6 +16,7 @@ final case class CodeRecord(
     code: AuthorizationCode,
     clientId: ClientId,
     redirectUri: RedirectUri,
+    redirectSupplied: Boolean,
     subject: Subject,
     scopes: Scopes,
     details: AuthorizationDetails,
