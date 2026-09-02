@@ -148,6 +148,17 @@ class ClientAuthenticationSpec extends CatsEffectSuite {
     }
   }
 
+  test("an assertion that outlives the lifetime cap is refused") {
+    for {
+      authentication <- assertionService(List(jwtClient))
+      far <- authentication.authenticate(assertionInput(assertion(exp = Start.plusSeconds(3600L))))
+      near <- authentication.authenticate(assertionInput(assertion(exp = Start.plusSeconds(120L))))
+    } yield {
+      assertEquals(rejection(far), OAuth2Error.InvalidClient())
+      assert(near.isRight)
+    }
+  }
+
   test("an assertion whose issuer and subject differ is refused") {
     for {
       authentication <- assertionService(List(jwtClient))

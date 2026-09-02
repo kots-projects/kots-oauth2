@@ -126,7 +126,7 @@ final class RegisteredClientAuthentication[F[_]: Monad](
       _ <- refuse(iss == client.id.value && sub == client.id.value)
       _ <- refuse(aud == config.audience.value)
       expiresAt = Instant.ofEpochSecond(exp)
-      _ <- refuse(now.isBefore(expiresAt))
+      _ <- refuse(now.isBefore(expiresAt) && !expiresAt.isAfter(now.plus(config.maxLifetime)))
     } yield RegisteredClientAuthentication.Asserted(jti, expiresAt)
 
   private def payloadOf(raw: ClientAssertion, client: Client): Either[OAuth2Error, String] =
@@ -209,7 +209,12 @@ object RegisteredClientAuthentication {
   def crowded(input: ClientAuthInput): Boolean =
     List(input.basic, input.clientSecret, input.assertion).count(_.isDefined) > 1
 
-  final case class Assertions[F[_]](audience: Issuer, replays: ReplayStore[F], clock: Clock[F])
+  final case class Assertions[F[_]](
+      audience: Issuer,
+      replays: ReplayStore[F],
+      clock: Clock[F],
+      maxLifetime: java.time.Duration = java.time.Duration.ofMinutes(5L)
+  )
 
   private[server] def asserts(method: ClientAuthMethod): Boolean =
     method == ClientAuthMethod.PrivateKeyJwt || method == ClientAuthMethod.ClientSecretJwt
