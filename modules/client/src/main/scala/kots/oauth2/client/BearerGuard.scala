@@ -22,7 +22,7 @@ final class BearerGuard[F[_]: Monad](
     keys: F[Either[ParseFailure, Jwks]],
     issuer: Issuer,
     clock: Clock[F],
-    audience: Option[Audience] = None,
+    audience: Audience,
     tokenTypes: Set[String] = Set(Jwt.AccessTokenType),
     skew: Duration = BearerGuard.DefaultSkew
 ) {
@@ -67,7 +67,7 @@ final class BearerGuard[F[_]: Monad](
                 case Left(failure)                            => Left(BearerGuard.invalid(failure.reason))
                 case Right(claims) if claims.issuer != issuer =>
                   Left(BearerGuard.invalid("issued by another issuer"))
-                case Right(claims) if audience.exists(demanded => !claims.audience.contains(demanded)) =>
+                case Right(claims) if !claims.audience.contains(audience) =>
                   Left(BearerGuard.invalid("meant for another audience"))
                 case Right(claims)
                     if claims.jkt.exists(bound => !proofKey.contains(bound)) ||

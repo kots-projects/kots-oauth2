@@ -594,7 +594,7 @@ class NegativeSpec extends CatsEffectSuite {
         IO.pure(Right(Jwks(List(Fakes.signingJwk)))),
         issuer,
         new Clock[IO] { def instant: IO[Instant] = moment.get },
-        Some(unsafe(Audience.from(audience)))
+        unsafe(Audience.from(audience))
       )
     for {
       tuple <- application

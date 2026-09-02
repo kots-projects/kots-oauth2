@@ -53,7 +53,9 @@ class BearerGuardSpec extends CatsEffectSuite {
   private def bearer(minted: JwtClaims): Option[String] =
     Some("Bearer " + Jwt.issue(Fakes.signingKey, minted).toOption.get)
 
-  private def guard(now: Instant = Start, audience: Option[Audience] = None): BearerGuard[IO] =
+  private val resource: Audience = unsafe(Audience.from("https://api.example"))
+
+  private def guard(now: Instant = Start, audience: Audience = resource): BearerGuard[IO] =
     new BearerGuard[IO](IO.pure(Right(published)), issuer, clockAt(now), audience)
 
   test("a valid bearer token is accepted with its claims") {
@@ -178,7 +180,7 @@ class BearerGuardSpec extends CatsEffectSuite {
   }
 
   test("a token for another audience is challenged as invalid_token") {
-    guard(audience = Some(unsafe(Audience.from("https://other.example"))))
+    guard(audience = unsafe(Audience.from("https://other.example")))
       .verify(bearer(claims()), Scopes.empty)
       .map { refused =>
         assertEquals(refused.left.toOption.map(_.status), Some(401))
@@ -187,13 +189,13 @@ class BearerGuardSpec extends CatsEffectSuite {
   }
 
   test("a token without an audience is challenged when the guard demands one") {
-    guard(audience = Some(unsafe(Audience.from("https://api.example"))))
+    guard(audience = unsafe(Audience.from("https://api.example")))
       .verify(bearer(claims().copy(audience = Nil)), Scopes.empty)
       .map(refused => assert(refused.left.toOption.exists(_.header.contains("invalid_token"))))
   }
 
   test("a token carrying the demanded audience is accepted") {
-    guard(audience = Some(unsafe(Audience.from("https://api.example"))))
+    guard(audience = unsafe(Audience.from("https://api.example")))
       .verify(bearer(claims()), unsafe(Scopes.parse("read")))
       .map(verified => assertEquals(verified.toOption.map(_.subject.value), Some("user-1")))
   }
@@ -214,6 +216,7 @@ class BearerGuardSpec extends CatsEffectSuite {
       IO.pure(Right(published)),
       issuer,
       clockAt(Start),
+      resource,
       tokenTypes = Set(Jwt.AccessTokenType, "JWT")
     )
     for {
@@ -226,7 +229,7 @@ class BearerGuardSpec extends CatsEffectSuite {
   }
 
   test("an unavailable key set is challenged as invalid_token") {
-    new BearerGuard[IO](IO.pure(Left(ParseFailure("Discovery", "down"))), issuer, clockAt(Start))
+    new BearerGuard[IO](IO.pure(Left(ParseFailure("Discovery", "down"))), issuer, clockAt(Start), resource)
       .verify(bearer(claims()), Scopes.empty)
       .map(refused => assert(refused.left.toOption.exists(_.header.contains("invalid_token"))))
   }
@@ -249,11 +252,11 @@ class BearerGuardSpec extends CatsEffectSuite {
         bearer(claims(issuedBy = unsafe(Issuer.from("https://other.example")))),
         Scopes.empty
       )
-      elsewhere <- guard(audience = Some(unsafe(Audience.from("https://other.example"))))
+      elsewhere <- guard(audience = unsafe(Audience.from("https://other.example")))
         .verify(bearer(claims()), Scopes.empty)
       narrow <- guard().verify(bearer(claims(scopes = "read")), unsafe(Scopes.parse("write")))
       split <- guard().verify(Some("Bearer a b"), Scopes.empty)
-      keyless <- new BearerGuard[IO](IO.pure(Left(ParseFailure("Discovery", "down"))), issuer, clockAt(Start))
+      keyless <- new BearerGuard[IO](IO.pure(Left(ParseFailure("Discovery", "down"))), issuer, clockAt(Start), resource)
         .verify(bearer(claims()), Scopes.empty)
     } yield {
       def described(refused: Either[BearerGuard.Challenge, JwtClaims]): Option[String] =
@@ -270,7 +273,7 @@ class BearerGuardSpec extends CatsEffectSuite {
   }
 
   test("a description carries no quote or backslash, so the challenge stays one header value") {
-    new BearerGuard[IO](IO.pure(Right(published)), issuer, clockAt(Start), tokenTypes = Set("a\"b\\c"))
+    new BearerGuard[IO](IO.pure(Right(published)), issuer, clockAt(Start), resource, tokenTypes = Set("a\"b\\c"))
       .verify(bearer(claims()), Scopes.empty)
       .map { refused =>
         val header = refused.left.toOption.map(_.header).getOrElse("")

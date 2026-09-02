@@ -109,6 +109,7 @@ class KeycloakSpec extends CatsEffectSuite {
               IO.pure(Right(published)),
               unsafe(kots.oauth2.core.Issuer.from(document.issuer)),
               clock,
+              unsafe(kots.oauth2.core.Audience.from(document.issuer)),
               tokenTypes = Set(kots.oauth2.jose.Jwt.AccessTokenType, "JWT")
             )
             accepted <- guard.verify(
@@ -118,7 +119,8 @@ class KeycloakSpec extends CatsEffectSuite {
             strangers = new kots.oauth2.client.BearerGuard[IO](
               IO.pure(Right(published)),
               unsafe(kots.oauth2.core.Issuer.from("https://other.example")),
-              clock
+              clock,
+              unsafe(kots.oauth2.core.Audience.from(document.issuer))
             )
             refused <- strangers.verify(
               Some("Bearer " + granted.toOption.get.accessToken.value),
