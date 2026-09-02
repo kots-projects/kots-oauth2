@@ -12,5 +12,7 @@ trait ConsentStore[F[_]] {
 
   def revoke(clientId: ClientId, subject: Subject): F[Unit]
 
+  def removeClient(clientId: ClientId): F[Unit]
+
   def decide(clientId: ClientId, subject: Subject, scopes: Scopes): F[Boolean]
 }

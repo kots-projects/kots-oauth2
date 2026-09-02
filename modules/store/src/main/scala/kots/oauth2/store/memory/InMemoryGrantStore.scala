@@ -4,6 +4,7 @@ import cats.Monad
 import cats.effect.kernel.Ref
 import cats.syntax.functor._
 
+import kots.oauth2.core.ClientId
 import kots.oauth2.core.GrantId
 import kots.oauth2.store.Grant
 import kots.oauth2.store.GrantStore
@@ -22,6 +23,11 @@ final class InMemoryGrantStore[F[_]: Monad] private (
     state.update { grants =>
       grants.get(id).fold(grants)(grant => grants.updated(id, grant.copy(revoked = true)))
     }
+
+  def revokeClient(clientId: ClientId): F[Unit] =
+    state.update(_.map { case (id, grant) =>
+      id -> (if (grant.clientId == clientId) grant.copy(revoked = true) else grant)
+    })
 }
 
 object InMemoryGrantStore {

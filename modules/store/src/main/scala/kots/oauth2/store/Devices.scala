@@ -40,5 +40,7 @@ trait DeviceStore[F[_]] {
 
   def consume(deviceCode: DeviceCode): F[Option[DeviceRecord]]
 
+  def removeClient(clientId: ClientId): F[Unit]
+
   def sweep: F[Int]
 }

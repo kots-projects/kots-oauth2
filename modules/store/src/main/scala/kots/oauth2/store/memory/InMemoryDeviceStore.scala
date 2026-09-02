@@ -5,6 +5,7 @@ import cats.effect.kernel.Ref
 import cats.syntax.flatMap._
 import cats.syntax.functor._
 
+import kots.oauth2.core.ClientId
 import kots.oauth2.core.Clock
 import kots.oauth2.core.DeviceCode
 import kots.oauth2.core.Subject
@@ -26,6 +27,9 @@ final class InMemoryDeviceStore[F[_]: Monad] private (
         if (taken) (devices, false) else (devices.updated(record.deviceCode, record), true)
       }
     )
+
+  def removeClient(clientId: ClientId): F[Unit] =
+    state.update(_.filterNot { case (_, record) => record.clientId == clientId })
 
   def pending(userCode: UserCode): F[Option[DeviceRecord]] =
     clock.instant.flatMap(now =>

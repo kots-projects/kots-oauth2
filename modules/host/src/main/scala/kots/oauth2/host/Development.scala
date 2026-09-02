@@ -54,6 +54,7 @@ import kots.oauth2.server.Throttle
 import kots.oauth2.server.TokenEndpoint
 import kots.oauth2.server.TokenService
 import kots.oauth2.store.Client
+import kots.oauth2.store.ClientErasure
 import kots.oauth2.store.ConsentRecord
 import kots.oauth2.store.memory.InMemoryAuditLog
 import kots.oauth2.store.memory.InMemoryClientStore
@@ -199,7 +200,8 @@ object Development {
       registration = new RegistrationEndpoint[F](new RegistrationService[F](
           clients,
           entropy,
-          RegistrationPolicy.unbounded
+          RegistrationPolicy.unbounded,
+          ClientErasure.sequenced(clients, grants, tokens, codes, devices, consents)
         ))
       verification = new DeviceVerificationEndpoint[F](devices, login, SeedFormSecret, clock)
     } yield assembledOf(

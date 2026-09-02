@@ -36,5 +36,7 @@ trait CodeStore[F[_]] {
 
   def redeemed(code: AuthorizationCode): F[Option[GrantId]]
 
+  def removeClient(clientId: ClientId): F[Unit]
+
   def sweep: F[Int]
 }

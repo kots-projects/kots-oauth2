@@ -1,6 +1,13 @@
 package kots.oauth2.server
 
+import java.time.Instant
+
 import cats.effect.IO
+import kots.oauth2.core.AccessToken
+import kots.oauth2.core.AccessTokenHash
+import kots.oauth2.core.AuthorizationDetails
+import kots.oauth2.core.Clock
+import kots.oauth2.core.GrantId
 import kots.oauth2.core.ClientAuthMethod
 import kots.oauth2.core.ClientRegistration
 import kots.oauth2.core.ClientSecretHash
@@ -9,7 +16,15 @@ import kots.oauth2.core.GrantType
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.RedirectUri
 import kots.oauth2.core.Scopes
+import kots.oauth2.store.ClientErasure
+import kots.oauth2.store.Grant
+import kots.oauth2.store.TokenRecord
 import kots.oauth2.store.memory.InMemoryClientStore
+import kots.oauth2.store.memory.InMemoryCodeStore
+import kots.oauth2.store.memory.InMemoryConsentStore
+import kots.oauth2.store.memory.InMemoryDeviceStore
+import kots.oauth2.store.memory.InMemoryGrantStore
+import kots.oauth2.store.memory.InMemoryTokenStore
 import munit.CatsEffectSuite
 
 class RegistrationServiceSpec extends CatsEffectSuite {
@@ -33,9 +48,25 @@ class RegistrationServiceSpec extends CatsEffectSuite {
         Array.fill(n)(calls.toByte)
       }
     }
-    InMemoryClientStore
-      .create[IO](List.empty)
-      .map(clients => (new RegistrationService[IO](clients, entropy, policy), clients))
+    stack(entropy, policy).map { case (service, clients, _, _) => (service, clients) }
+  }
+
+  private def stack(
+      entropy: Entropy[IO],
+      policy: RegistrationPolicy
+  ): IO[(RegistrationService[IO], InMemoryClientStore[IO], InMemoryGrantStore[IO], InMemoryTokenStore[IO])] = {
+    val clock = new Clock[IO] {
+      def instant: IO[Instant] = IO.pure(Instant.parse("2025-01-01T00:00:00Z"))
+    }
+    for {
+      clients <- InMemoryClientStore.create[IO](List.empty)
+      grants <- InMemoryGrantStore.create[IO]
+      tokens <- InMemoryTokenStore.create[IO](clock)
+      codes <- InMemoryCodeStore.create[IO](clock)
+      devices <- InMemoryDeviceStore.create[IO](clock)
+      consents <- InMemoryConsentStore.create[IO]
+      erasure = ClientErasure.sequenced(clients, grants, tokens, codes, devices, consents)
+    } yield (new RegistrationService[IO](clients, entropy, policy, erasure), clients, grants, tokens)
   }
 
   private val ceiling: RegistrationPolicy = RegistrationPolicy(
@@ -279,6 +310,45 @@ class RegistrationServiceSpec extends CatsEffectSuite {
       assertEquals(removed, Right(()))
       assertEquals(afterwards.left.toOption.map(_.code), Some("invalid_client"))
       assertEquals(gone, None)
+    }
+  }
+
+  test("removing a client revokes its grants and removes its tokens") {
+    val entropy = new Entropy[IO] {
+      def bytes(n: Int): IO[Array[Byte]] = IO.pure(Array.fill(n)(7.toByte))
+    }
+    val access = unsafe(AccessToken.from("at-1"))
+    val grantId = unsafe(GrantId.from("grant-1"))
+    val subject = unsafe(kots.oauth2.core.Subject.from("user-1"))
+    val scopes = unsafe(Scopes.parse("read"))
+    for {
+      built <- stack(entropy, RegistrationPolicy.unbounded)
+      (service, _, grants, tokens) = built
+      minted <- service.register(registration(ClientAuthMethod.ClientSecretBasic))
+      response = minted.toOption.get
+      _ <- grants.save(Grant(grantId, response.clientId, subject, scopes, AuthorizationDetails.empty, revoked = false))
+      now = Instant.parse("2025-01-01T00:00:00Z")
+      _ <- tokens.save(
+        TokenRecord(
+          accessTokenHash = AccessTokenHash.of(access),
+          refreshTokenHash = None,
+          grantId = grantId,
+          clientId = response.clientId,
+          subject = subject,
+          scopes = scopes,
+          details = AuthorizationDetails.empty,
+          issuedAt = now,
+          accessExpiresAt = now.plusSeconds(3600L),
+          refreshExpiresAt = None
+        )
+      )
+      removed <- service.remove(response.clientId.value, response.registrationToken.map(_.value))
+      grant <- grants.find(grantId)
+      token <- tokens.findByAccess(access)
+    } yield {
+      assertEquals(removed, Right(()))
+      assertEquals(grant.map(_.revoked), Some(true))
+      assertEquals(token, None)
     }
   }
 

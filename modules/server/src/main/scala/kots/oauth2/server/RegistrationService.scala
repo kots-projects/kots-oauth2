@@ -15,12 +15,14 @@ import kots.oauth2.core.RegistrationTokenHash
 import kots.oauth2.http.ClientRegistrationResponse
 import kots.oauth2.jose.Jwks
 import kots.oauth2.store.Client
+import kots.oauth2.store.ClientErasure
 import kots.oauth2.store.ClientStore
 
 final class RegistrationService[F[_]: Monad](
     clients: ClientStore[F],
     entropy: Entropy[F],
-    policy: RegistrationPolicy
+    policy: RegistrationPolicy,
+    erasure: ClientErasure[F]
 ) {
 
   def register(
@@ -122,7 +124,7 @@ final class RegistrationService[F[_]: Monad](
   def remove(clientId: String, token: Option[String]): F[Either[OAuth2Error, Unit]] =
     authorized(clientId, token).flatMap {
       case Left(error)   => error.asLeft[Unit].pure[F]
-      case Right(client) => clients.delete(client.id).as(Right(()): Either[OAuth2Error, Unit])
+      case Right(client) => erasure.erase(client.id).as(Right(()): Either[OAuth2Error, Unit])
     }
 
   private def authorized(clientId: String, token: Option[String]): F[Either[OAuth2Error, Client]] =

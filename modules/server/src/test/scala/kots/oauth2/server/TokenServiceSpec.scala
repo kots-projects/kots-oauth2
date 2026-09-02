@@ -886,6 +886,7 @@ class TokenServiceSpec extends CatsEffectSuite {
           clientId: ClientId
       ) = delegate.revoke(token, hint, clientId)
       def revokeGrant(grantId: GrantId): IO[Unit] = delegate.revokeGrant(grantId)
+      def removeClient(clientId: ClientId): IO[Unit] = delegate.removeClient(clientId)
       def sweep: IO[Int] = delegate.sweep
     }
 
@@ -941,6 +942,7 @@ class TokenServiceSpec extends CatsEffectSuite {
         def save(grant: Grant): IO[Unit] = grants.save(grant)
         def find(id: GrantId): IO[Option[Grant]] = grants.find(id) <* grants.revoke(id)
         def revoke(id: GrantId): IO[Unit] = grants.revoke(id)
+        def revokeClient(clientId: ClientId): IO[Unit] = grants.revokeClient(clientId)
       }
       clock = new Clock[IO] {
         def instant: IO[Instant] = IO.pure(Start)

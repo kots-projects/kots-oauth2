@@ -32,6 +32,8 @@ final class SqlConsentStore[F[_]: MonadCancelThrow] private (database: Database[
     }
   }
 
+  def removeClient(clientId: ClientId): F[Unit] = database.session.use(ClientRows.removeConsents(_, clientId))
+
   def revoke(clientId: ClientId, subject: Subject): F[Unit] = database.session.use { session =>
     session.execute(sql"DELETE FROM consents WHERE ${owned(clientId, subject)}").void
   }
