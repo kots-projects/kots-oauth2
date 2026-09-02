@@ -339,24 +339,24 @@ final class TokenService[F[_]: Monad](
               bound(request.resource) match {
                 case Left(error)     => error.asLeft[IssuedToken].pure[F]
                 case Right(narrowed) =>
-                  issue(
-                    TokenService.Mint(
-                      Some(record.grantId),
-                      now,
-                      record.clientId,
-                      record.subject,
-                      requested.getOrElse(record.scopes),
-                      record.details,
-                      record.refreshExpiresAt,
-                      GrantType.RefreshToken,
-                      narrowed.orElse(record.audience),
-                      jkt = jkt,
-                      x5t = x5t
-                    )
-                  ).flatMap {
-                    case Right(issued) =>
-                      tokens.retire(request.refreshToken, record.grantId).as(Right(issued))
-                    case left => left.pure[F]
+                  tokens.retire(request.refreshToken, record.grantId).flatMap {
+                    case false => reuse(request.refreshToken)
+                    case true  =>
+                      issue(
+                        TokenService.Mint(
+                          Some(record.grantId),
+                          now,
+                          record.clientId,
+                          record.subject,
+                          requested.getOrElse(record.scopes),
+                          record.details,
+                          record.refreshExpiresAt,
+                          GrantType.RefreshToken,
+                          narrowed.orElse(record.audience),
+                          jkt = jkt,
+                          x5t = x5t
+                        )
+                      )
                   }
               }
             }

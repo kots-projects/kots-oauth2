@@ -843,6 +843,60 @@ class TokenServiceSpec extends CatsEffectSuite {
     } yield assertEquals(result.left.toOption.map(_.code), Some("invalid_grant"))
   }
 
+  private def meeting(
+      delegate: kots.oauth2.store.TokenStore[IO],
+      barrier: cats.effect.std.CyclicBarrier[IO]
+  ): kots.oauth2.store.TokenStore[IO] =
+    new kots.oauth2.store.TokenStore[IO] {
+      def save(record: kots.oauth2.store.TokenRecord): IO[Unit] = delegate.save(record)
+      def findByAccess(token: kots.oauth2.core.AccessToken) = delegate.findByAccess(token)
+      def findByRefresh(token: RefreshToken) = delegate.findByRefresh(token) <* barrier.await
+      def drop(refreshToken: RefreshToken): IO[Unit] = delegate.drop(refreshToken)
+      def retire(refreshToken: RefreshToken, grantId: GrantId) = delegate.retire(refreshToken, grantId)
+      def rotated(refreshToken: RefreshToken) = delegate.rotated(refreshToken)
+      def revoke(
+          token: kots.oauth2.core.RevocationToken,
+          hint: Option[kots.oauth2.core.TokenTypeHint],
+          clientId: ClientId
+      ) = delegate.revoke(token, hint, clientId)
+      def revokeGrant(grantId: GrantId): IO[Unit] = delegate.revokeGrant(grantId)
+      def sweep: IO[Int] = delegate.sweep
+    }
+
+  test("two concurrent refreshes with one token let one win and refuse the other") {
+    val clock = new Clock[IO] {
+      def instant: IO[Instant] = IO.pure(Start)
+    }
+    val entropy = new Entropy[IO] {
+      def bytes(n: Int): IO[Array[Byte]] = IO(Array.fill(n)(scala.util.Random.nextInt().toByte))
+    }
+    for {
+      codes <- InMemoryCodeStore.create[IO](clock)
+      _ <- codes.save(record("code-1"))
+      tokens <- InMemoryTokenStore.create[IO](clock)
+      grants <- InMemoryGrantStore.create[IO]
+      devices <- InMemoryDeviceStore.create[IO](clock)
+      barrier <- cats.effect.std.CyclicBarrier[IO](2)
+      service = new TokenService[IO](
+        codes,
+        meeting(tokens, barrier),
+        grants,
+        devices,
+        clock,
+        entropy,
+        LifetimePolicy.defaults
+      )
+      barrierFree = new TokenService[IO](codes, tokens, grants, devices, clock, entropy, LifetimePolicy.defaults)
+      first <- barrierFree.authorizationCode(request("code-1", verifier), client())
+      issued = first.toOption.get
+      refresh = TokenRequest.Refresh(issued.refreshToken.get, None, clientId)
+      both <- IO.both(service.refresh(refresh, client()), service.refresh(refresh, client()))
+    } yield {
+      assertEquals(List(both._1, both._2).count(_.isRight), 1)
+      assertEquals(List(both._1, both._2).flatMap(_.left.toOption).map(_.code), List("invalid_grant"))
+    }
+  }
+
   test("an unknown code revokes nothing") {
     val kept = unsafe(GrantId.from("grant-1"))
     for {

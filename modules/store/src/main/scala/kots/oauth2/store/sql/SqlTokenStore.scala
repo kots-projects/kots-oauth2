@@ -63,16 +63,17 @@ final class SqlTokenStore[F[_]] private (database: Database[F], clock: Clock[F])
 
   def drop(refreshToken: RefreshToken): F[Unit] = database.session.use(dropByRefresh(_, refreshToken))
 
-  def retire(refreshToken: RefreshToken, grantId: GrantId): F[Unit] = database.transaction.use {
+  def retire(refreshToken: RefreshToken, grantId: GrantId): F[Boolean] = database.transaction.use {
     transaction =>
       val hash = param(RefreshTokenHash.of(refreshToken).value)
-      dropByRefresh(transaction, refreshToken) *>
+      removeWhere(transaction, sql"refresh_hash = $hash").flatMap(removed =>
         transaction.execute(sql"DELETE FROM retired_tokens WHERE refresh_hash = $hash") *>
-        transaction
-          .execute(
-            sql"INSERT INTO retired_tokens(refresh_hash, grant_id) ${values(hash, param(grantId.value))}"
-          )
-          .void
+          transaction
+            .execute(
+              sql"INSERT INTO retired_tokens(refresh_hash, grant_id) ${values(hash, param(grantId.value))}"
+            )
+            .as(removed > 0L)
+      )
   }
 
   def rotated(refreshToken: RefreshToken): F[Option[GrantId]] = database.session.use { session =>
@@ -121,15 +122,15 @@ final class SqlTokenStore[F[_]] private (database: Database[F], clock: Clock[F])
     }
 
   private def dropByRefresh(session: Session[F], refreshToken: RefreshToken): F[Unit] =
-    removeWhere(session, sql"refresh_hash = ${param(RefreshTokenHash.of(refreshToken).value)}")
+    removeWhere(session, sql"refresh_hash = ${param(RefreshTokenHash.of(refreshToken).value)}").void
 
   private def revokeGrantRows(session: Session[F], grantId: GrantId): F[Unit] =
-    removeWhere(session, sql"grant_id = ${param(grantId.value)}")
+    removeWhere(session, sql"grant_id = ${param(grantId.value)}").void
 
-  private def removeWhere(session: Session[F], condition: Fragment): F[Unit] =
+  private def removeWhere(session: Session[F], condition: Fragment): F[Long] =
     session.execute(
       sql"DELETE FROM token_details WHERE access_hash IN (SELECT access_hash FROM tokens WHERE $condition)"
-    ) *> session.execute(sql"DELETE FROM tokens WHERE $condition").void
+    ) *> session.execute(sql"DELETE FROM tokens WHERE $condition")
 
   private def purge(session: Session[F], hash: AccessTokenHash): F[Unit] =
     session.execute(sql"DELETE FROM token_details WHERE access_hash = ${param(hash.value)}") *>
