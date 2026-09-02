@@ -67,7 +67,10 @@ trait ParLogic[F[_]] {
 }
 
 trait RegisterLogic[F[_]] {
-  def apply(body: Map[String, Json]): F[Either[OAuth2Error, ClientRegistrationResponse]]
+  def apply(
+      initial: Option[String],
+      body: Map[String, Json]
+  ): F[Either[OAuth2Error, ClientRegistrationResponse]]
 }
 
 trait RegistrationManagementLogic[F[_]] {
@@ -116,9 +119,9 @@ object Server {
     )
 
   def register[F[_]: Functor](logic: RegisterLogic[F]): ServerEndpoint[Any, F] =
-    ServerEndpoint.public[Map[String, Json], OAuth2Error, Map[String, Json], Any, F](
+    ServerEndpoint.public[(Option[String], Map[String, Json]), OAuth2Error, Map[String, Json], Any, F](
       Endpoints.register,
-      _ => body => logic(body).map(_.map(ClientRegistrationResponse.render))
+      _ => input => logic(input._1, input._2).map(_.map(ClientRegistrationResponse.render))
     )
 
   def registrationRead[F[_]: Functor](logic: RegistrationManagementLogic[F]): ServerEndpoint[Any, F] =

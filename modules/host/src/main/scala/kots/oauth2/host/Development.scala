@@ -45,6 +45,7 @@ import kots.oauth2.server.PushedAuthorizationService
 import kots.oauth2.server.RegisteredClientAuthentication
 import kots.oauth2.server.AssertionIssuers
 import kots.oauth2.server.RegistrationEndpoint
+import kots.oauth2.server.RegistrationPolicy
 import kots.oauth2.server.RegistrationService
 import kots.oauth2.server.RevocationEndpoint
 import kots.oauth2.server.SessionId
@@ -195,7 +196,11 @@ object Development {
         Some(audit),
         issuers.map(TokenService.IdentityAssertions(issuer, _, replays, clock))
       )
-      registration = new RegistrationEndpoint[F](new RegistrationService[F](clients, entropy))
+      registration = new RegistrationEndpoint[F](new RegistrationService[F](
+          clients,
+          entropy,
+          RegistrationPolicy.unbounded
+        ))
       verification = new DeviceVerificationEndpoint[F](devices, login, SeedFormSecret)
     } yield assembledOf(
       List(codes.sweep, tokens.sweep, devices.sweep, pushed.sweep, replays.sweep),

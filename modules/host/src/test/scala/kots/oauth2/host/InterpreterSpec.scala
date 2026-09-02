@@ -214,7 +214,9 @@ class InterpreterSpec extends CatsEffectSuite {
         authentication,
         new PushedAuthorizationService[IO](pushed, clock, entropy, LifetimePolicy.defaults)
       )
-      registration = new RegistrationEndpoint[IO](new RegistrationService[IO](clients, entropy))
+      registration = new RegistrationEndpoint[IO](
+        new RegistrationService[IO](clients, entropy, kots.oauth2.server.RegistrationPolicy.unbounded)
+      )
       revocation = new RevocationEndpoint[IO](authentication, tokens, grants)
       introspection = new IntrospectionEndpoint[IO](authentication, tokens, grants)
       device = new DeviceAuthorizationEndpoint[IO](
