@@ -104,6 +104,8 @@ final class SqlDeviceStore[F[_]] private (database: Database[F], clock: Clock[F]
       )
     }
 
+  def removeClient(clientId: ClientId): F[Unit] = database.session.use(ClientRows.removeDevices(_, clientId))
+
   private def decide(userCode: UserCode, assignment: Fragment): F[Boolean] =
     clock.instant.flatMap { now =>
       database.session.use { session =>

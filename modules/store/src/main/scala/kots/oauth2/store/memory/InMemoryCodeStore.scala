@@ -6,6 +6,7 @@ import cats.syntax.flatMap._
 import cats.syntax.functor._
 
 import kots.oauth2.core.AuthorizationCode
+import kots.oauth2.core.ClientId
 import kots.oauth2.core.Clock
 import kots.oauth2.core.GrantId
 import kots.oauth2.store.CodeRecord
@@ -19,6 +20,9 @@ final class InMemoryCodeStore[F[_]: Monad] private (
 
   def save(record: CodeRecord): F[Unit] =
     state.update(_.updated(record.code, record))
+
+  def removeClient(clientId: ClientId): F[Unit] =
+    state.update(_.filterNot { case (_, record) => record.clientId == clientId })
 
   def consume(code: AuthorizationCode): F[Option[CodeRecord]] =
     clock.instant.flatMap { now =>

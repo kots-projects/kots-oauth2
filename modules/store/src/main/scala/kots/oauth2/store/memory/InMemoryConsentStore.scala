@@ -23,6 +23,9 @@ final class InMemoryConsentStore[F[_]: Monad] private (
   def revoke(clientId: ClientId, subject: Subject): F[Unit] =
     state.update(_ - ((clientId, subject)))
 
+  def removeClient(clientId: ClientId): F[Unit] =
+    state.update(_.filterNot { case ((owner, _), _) => owner == clientId })
+
   def decide(clientId: ClientId, subject: Subject, scopes: Scopes): F[Boolean] =
     state.get.map(consents =>
       consents.get((clientId, subject)).exists(allowed => Scopes.isSubsetOf(scopes, allowed))

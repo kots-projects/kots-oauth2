@@ -48,6 +48,8 @@ final class SqlGrantStore[F[_]: MonadCancelThrow] private (database: Database[F]
   def revoke(id: GrantId): F[Unit] = database.session.use { session =>
     session.execute(sql"UPDATE grants SET revoked = TRUE WHERE grant_id = ${param(id.value)}").void
   }
+
+  def revokeClient(clientId: ClientId): F[Unit] = database.session.use(ClientRows.revokeGrants(_, clientId))
 }
 
 object SqlGrantStore {

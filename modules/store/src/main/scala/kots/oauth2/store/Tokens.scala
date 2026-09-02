@@ -70,5 +70,7 @@ trait TokenStore[F[_]] {
 
   def revokeGrant(grantId: GrantId): F[Unit]
 
+  def removeClient(clientId: ClientId): F[Unit]
+
   def sweep: F[Int]
 }

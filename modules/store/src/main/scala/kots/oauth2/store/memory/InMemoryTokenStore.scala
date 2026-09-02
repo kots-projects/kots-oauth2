@@ -55,6 +55,14 @@ final class InMemoryTokenStore[F[_]: Monad] private (
   def revokeGrant(grantId: GrantId): F[Unit] =
     state.update(_.filterNot { case (_, record) => record.grantId == grantId })
 
+  def removeClient(clientId: ClientId): F[Unit] =
+    state
+      .modify { tokens =>
+        val (owned, others) = tokens.partition { case (_, record) => record.clientId == clientId }
+        (others, owned.values.map(_.grantId).toSet)
+      }
+      .flatMap(grantIds => retired.update(_.filterNot { case (_, entry) => grantIds.contains(entry.grantId) }))
+
   def retire(refreshToken: RefreshToken, grantId: GrantId): F[Boolean] =
     state
       .modify { tokens =>

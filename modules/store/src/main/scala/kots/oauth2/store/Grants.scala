@@ -21,4 +21,6 @@ trait GrantStore[F[_]] {
   def find(id: GrantId): F[Option[Grant]]
 
   def revoke(id: GrantId): F[Unit]
+
+  def revokeClient(clientId: ClientId): F[Unit]
 }

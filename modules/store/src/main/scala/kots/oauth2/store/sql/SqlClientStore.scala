@@ -68,9 +68,7 @@ final class SqlClientStore[F[_]: MonadCancelThrow] private (database: Database[F
 
   def delete(id: ClientId): F[Unit] = database.transaction.use(remove(_, id))
 
-  private def remove(session: Session[F], id: ClientId): F[Unit] =
-    session.execute(sql"DELETE FROM client_keys WHERE client_id = ${param(id.value)}") *>
-      session.execute(sql"DELETE FROM clients WHERE client_id = ${param(id.value)}").void
+  private def remove(session: Session[F], id: ClientId): F[Unit] = ClientRows.removeClient(session, id)
 
   private def keysOf(session: Session[F], clientId: String): F[Jwks] =
     session
