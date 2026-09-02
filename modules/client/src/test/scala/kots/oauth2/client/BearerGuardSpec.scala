@@ -65,6 +65,40 @@ class BearerGuardSpec extends CatsEffectSuite {
       }
   }
 
+  private val key: kots.oauth2.core.KeyThumbprint =
+    unsafe(kots.oauth2.core.KeyThumbprint.from("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"))
+
+  private val otherKey: kots.oauth2.core.KeyThumbprint =
+    unsafe(kots.oauth2.core.KeyThumbprint.from("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"))
+
+  private val certificate: kots.oauth2.core.CertificateThumbprint =
+    unsafe(kots.oauth2.core.CertificateThumbprint.from("BemrEoEAcUobpCSYeBpZzeHt_OVDWYeWZSLeb4Y914o"))
+
+  test("a key bound token is refused without the proof key and accepted with it") {
+    val bound = bearer(claims().copy(jkt = Some(key)))
+    for {
+      bare <- guard().verify(bound, Scopes.empty)
+      wrong <- guard().verify(bound, Scopes.empty, proofKey = Some(otherKey))
+      right <- guard().verify(bound, Scopes.empty, proofKey = Some(key))
+    } yield {
+      assertEquals(bare.left.toOption.map(_.status), Some(401))
+      assert(bare.left.toOption.exists(_.header.contains("invalid_token")))
+      assertEquals(wrong.left.toOption.map(_.status), Some(401))
+      assert(right.isRight)
+    }
+  }
+
+  test("a certificate bound token is refused without the certificate and accepted with it") {
+    val bound = bearer(claims().copy(x5t = Some(certificate)))
+    for {
+      bare <- guard().verify(bound, Scopes.empty)
+      right <- guard().verify(bound, Scopes.empty, certificate = Some(certificate))
+    } yield {
+      assertEquals(bare.left.toOption.map(_.status), Some(401))
+      assert(right.isRight)
+    }
+  }
+
   test("a missing or non bearer header is challenged without an error code") {
     for {
       missing <- guard().verify(None, Scopes.empty)
