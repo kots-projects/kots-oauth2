@@ -7,8 +7,10 @@ import cats.Monad
 
 import kots.oauth2.core.Acr
 import kots.oauth2.core.Audience
+import kots.oauth2.core.CertificateThumbprint
 import kots.oauth2.core.Clock
 import kots.oauth2.core.Issuer
+import kots.oauth2.core.KeyThumbprint
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.Scopes
 import kots.oauth2.jose.Alg
@@ -28,23 +30,29 @@ final class BearerGuard[F[_]: Monad](
   def verify(
       authorization: Option[String],
       required: Scopes,
-      acr: Option[Acr] = None
+      acr: Option[Acr] = None,
+      proofKey: Option[KeyThumbprint] = None,
+      certificate: Option[CertificateThumbprint] = None
   ): F[Either[BearerGuard.Challenge, JwtClaims]] =
-    check(BearerGuard.token(authorization), required, acr)
+    check(BearerGuard.token(authorization), required, acr, proofKey, certificate)
 
   /** Verifies the token sent in the authorization or in the form body. */
   def verifyRequest(
       authorization: Option[String],
       form: Map[String, String],
       required: Scopes,
-      acr: Option[Acr] = None
+      acr: Option[Acr] = None,
+      proofKey: Option[KeyThumbprint] = None,
+      certificate: Option[CertificateThumbprint] = None
   ): F[Either[BearerGuard.Challenge, JwtClaims]] =
-    check(BearerGuard.presented(authorization, form), required, acr)
+    check(BearerGuard.presented(authorization, form), required, acr, proofKey, certificate)
 
   private def check(
       presented: Either[BearerGuard.Challenge, String],
       required: Scopes,
-      acr: Option[Acr]
+      acr: Option[Acr],
+      proofKey: Option[KeyThumbprint],
+      certificate: Option[CertificateThumbprint]
   ): F[Either[BearerGuard.Challenge, JwtClaims]] =
     presented match {
       case Left(challenge) =>
@@ -61,6 +69,10 @@ final class BearerGuard[F[_]: Monad](
                   Left(BearerGuard.invalid("issued by another issuer"))
                 case Right(claims) if audience.exists(demanded => !claims.audience.contains(demanded)) =>
                   Left(BearerGuard.invalid("meant for another audience"))
+                case Right(claims)
+                    if claims.jkt.exists(bound => !proofKey.contains(bound)) ||
+                      claims.x5t.exists(bound => !certificate.contains(bound)) =>
+                  Left(BearerGuard.invalid("the token is bound to a key that is not proven"))
                 case Right(claims) if !Scopes.isSubsetOf(required, claims.scopes) =>
                   Left(BearerGuard.insufficientScope)
                 case Right(claims) if acr.exists(demanded => !claims.acr.contains(demanded)) =>
