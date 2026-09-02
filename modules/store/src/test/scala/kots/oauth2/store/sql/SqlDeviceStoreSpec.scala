@@ -59,6 +59,28 @@ abstract class SqlDeviceStoreSpec(backend: Backend) extends CatsEffectSuite {
     } yield assertEquals(answers.flatten, List(record))
   }
 
+  stores.test("a live duplicate user code is refused and an approval decides one device") {
+    case (store, moment) =>
+      val rival = record.copy(deviceCode = unsafe(DeviceCode.from("device-2")))
+      for {
+        _ <- store.save(record)
+        refused <- store.save(rival)
+        resaved <- store.save(record)
+        _ <- moment.set(Start.plusSeconds(1801L))
+        later <- store.save(rival.copy(expiresAt = Start.plusSeconds(3600L)))
+        approved <- store.approve(user, subject)
+        first <- store.poll(device)
+        second <- store.poll(rival.deviceCode)
+      } yield {
+        assertEquals(refused, false)
+        assertEquals(resaved, true)
+        assertEquals(later, true)
+        assertEquals(approved, true)
+        assertEquals(first.flatMap(_.subject), None)
+        assertEquals(second.flatMap(_.subject), Some(subject))
+      }
+  }
+
   stores.test("a poll answers the record and remembers the polling moment") { case (store, moment) =>
     for {
       _ <- store.save(record)
@@ -146,9 +168,9 @@ abstract class SqlDeviceStoreSpec(backend: Backend) extends CatsEffectSuite {
         memory <- InMemoryDeviceStore.create[IO](new Clock[IO] { def instant: IO[Instant] = moment.get })
         _ <- store.save(expired)
         _ <- memory.save(expired)
+        _ <- moment.set(Start.plusSeconds(2L))
         _ <- store.save(record)
         _ <- memory.save(record)
-        _ <- moment.set(Start.plusSeconds(2L))
         relational <- store.pending(user)
         inMemory <- memory.pending(user)
       } yield {

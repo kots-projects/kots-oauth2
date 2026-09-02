@@ -80,6 +80,34 @@ class DeviceAuthorizationServiceSpec extends CatsEffectSuite {
     }
   }
 
+  test("an authorization whose user code is taken by a live device is refused") {
+    val clock = new Clock[IO] {
+      def instant: IO[Instant] = IO.pure(Start)
+    }
+    var calls: Int = 0
+    val entropy = new Entropy[IO] {
+      def bytes(n: Int): IO[Array[Byte]] = IO {
+        calls += 1
+        Array.fill(n)(if (calls % 2 == 1) calls.toByte else 1.toByte)
+      }
+    }
+    for {
+      devices <- InMemoryDeviceStore.create[IO](clock)
+      service = new DeviceAuthorizationService[IO](
+        devices,
+        clock,
+        entropy,
+        LifetimePolicy.defaults,
+        verification
+      )
+      first <- service.authorize(request(Some("read")), client)
+      second <- service.authorize(request(Some("read")), client)
+    } yield {
+      assert(first.isRight)
+      assertEquals(second.left.toOption.map(_.code), Some("temporarily_unavailable"))
+    }
+  }
+
   test("a user code is drawn from the unambiguous alphabet") {
     val code = DeviceAuthorizationService.userCode(Array.range(0, 8).map(_.toByte))
     assertEquals(code.length, 9)
