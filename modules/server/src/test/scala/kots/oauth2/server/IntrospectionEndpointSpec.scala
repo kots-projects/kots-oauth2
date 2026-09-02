@@ -84,7 +84,8 @@ class IntrospectionEndpointSpec extends CatsEffectSuite {
 
   private def setup(
       records: List[TokenRecord] = List(token("at-1", Some("rt-1"))),
-      revoked: Boolean = false
+      revoked: Boolean = false,
+      others: List[Client] = Nil
   ): IO[(IntrospectionEndpoint[IO], InMemoryGrantStore[IO])] = {
     val clock = new Clock[IO] {
       def instant: IO[Instant] = IO.pure(Start)
@@ -94,7 +95,7 @@ class IntrospectionEndpointSpec extends CatsEffectSuite {
       _ <- records.foldLeft(IO.unit)((done, record) => done >> tokens.save(record))
       grants <- InMemoryGrantStore.create[IO]
       _ <- grants.save(Grant(grant, clientId, subject, scopes, AuthorizationDetails.empty, revoked))
-      registry <- InMemoryClientStore.create[IO](List(client))
+      registry <- InMemoryClientStore.create[IO](client :: others)
     } yield (
       new IntrospectionEndpoint[IO](new RegisteredClientAuthentication[IO](registry), tokens, grants),
       grants
@@ -131,6 +132,65 @@ class IntrospectionEndpointSpec extends CatsEffectSuite {
       assertEquals(body("exp"), io.circe.Json.fromLong(Start.plusSeconds(3600L).getEpochSecond))
       assertEquals(body("iat"), io.circe.Json.fromLong(Start.getEpochSecond))
     }
+  }
+
+  private val apiId: ClientId = unsafe(ClientId.from("api-1"))
+
+  private def api(resourceServer: Boolean): Client =
+    client.copy(
+      id = apiId,
+      resourceServer = resourceServer,
+      secretHash = Some(ClientSecretHash.of(unsafe(ClientSecret.from("api-secret"))))
+    )
+
+  private def introspectAs(
+      endpoint: IntrospectionEndpoint[IO],
+      raw: String
+  ): IO[Either[OAuth2Error, kots.oauth2.core.IntrospectionResponse]] =
+    endpoint(
+      basic("api-1", "api-secret"),
+      Map("client_id" -> "api-1", "token_type_hint" -> "access_token", "token" -> raw)
+    )
+
+  private def audienced(name: String): TokenRecord =
+    token("at-1", None, target = Some(unsafe(kots.oauth2.core.Audience.from(name))))
+
+  test("a resource server introspects a token whose audience names it") {
+    for {
+      pair <- setup(List(audienced("api-1")), others = List(api(true)))
+      (endpoint, _) = pair
+      result <- introspectAs(endpoint, "at-1")
+    } yield {
+      assert(result.toOption.exists(_.active))
+      assertEquals(
+        result.toOption.map(kots.oauth2.http.IntrospectionDocument.render(_)("client_id")),
+        Some(io.circe.Json.fromString("client-1"))
+      )
+    }
+  }
+
+  test("a resource server does not see a token whose audience names another") {
+    for {
+      pair <- setup(List(audienced("other-api")), others = List(api(true)))
+      (endpoint, _) = pair
+      result <- introspectAs(endpoint, "at-1")
+    } yield assert(result.toOption.exists(!_.active))
+  }
+
+  test("a client not marked as a resource server does not see a token naming it") {
+    for {
+      pair <- setup(List(audienced("api-1")), others = List(api(false)))
+      (endpoint, _) = pair
+      result <- introspectAs(endpoint, "at-1")
+    } yield assert(result.toOption.exists(!_.active))
+  }
+
+  test("a revoked grant is inactive for the resource server too") {
+    for {
+      pair <- setup(List(audienced("api-1")), revoked = true, others = List(api(true)))
+      (endpoint, _) = pair
+      result <- introspectAs(endpoint, "at-1")
+    } yield assert(result.toOption.exists(!_.active))
   }
 
   test("an access token answers its audience and its key confirmation") {

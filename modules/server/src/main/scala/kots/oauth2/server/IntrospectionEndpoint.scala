@@ -4,7 +4,6 @@ import cats.syntax.all._
 import cats.Monad
 
 import kots.oauth2.core.ClientAuthInput
-import kots.oauth2.core.ClientId
 import kots.oauth2.core.IntrospectionRequest
 import kots.oauth2.core.IntrospectionResponse
 import kots.oauth2.core.OAuth2Error
@@ -46,7 +45,7 @@ final class IntrospectionEndpoint[F[_]: Monad](
     IntrospectionRequest.from(parameters).toEither match {
       case Left(failures) => failures.head.asLeft.pure[F]
       case Right(request) =>
-        find(request, client.id)
+        find(request, client)
           .flatMap(found => found.fold(IntrospectionResponse.inactive.pure[F])(answer))
           .flatMap(response =>
             auditLog
@@ -58,38 +57,41 @@ final class IntrospectionEndpoint[F[_]: Monad](
 
   private def find(
       request: IntrospectionRequest,
-      clientId: ClientId
+      client: Client
   ): F[Option[(TokenTypeHint, TokenRecord)]] =
     request.hint match {
-      case Some(TokenTypeHint.AccessToken)  => byAccess(request.token, clientId)
-      case Some(TokenTypeHint.RefreshToken) => byRefresh(request.token, clientId)
+      case Some(TokenTypeHint.AccessToken)  => byAccess(request.token, client)
+      case Some(TokenTypeHint.RefreshToken) => byRefresh(request.token, client)
       case None                             =>
-        byRefresh(request.token, clientId).flatMap {
+        byRefresh(request.token, client).flatMap {
           case Some(record) => record.some.pure[F]
-          case None         => byAccess(request.token, clientId)
+          case None         => byAccess(request.token, client)
         }
     }
 
   private def byAccess(
       token: RevocationToken,
-      clientId: ClientId
+      client: Client
   ): F[Option[(TokenTypeHint, TokenRecord)]] =
     RevocationToken
       .asAccessToken(token)
       .fold(Option.empty[TokenRecord].pure[F])(tokens.findByAccess)
-      .map(owned(_, clientId).map(record => (TokenTypeHint.AccessToken: TokenTypeHint, record)))
+      .map(owned(_, client).map(record => (TokenTypeHint.AccessToken: TokenTypeHint, record)))
 
   private def byRefresh(
       token: RevocationToken,
-      clientId: ClientId
+      client: Client
   ): F[Option[(TokenTypeHint, TokenRecord)]] =
     RevocationToken
       .asRefreshToken(token)
       .fold(Option.empty[TokenRecord].pure[F])(tokens.findByRefresh)
-      .map(owned(_, clientId).map(record => (TokenTypeHint.RefreshToken: TokenTypeHint, record)))
+      .map(owned(_, client).map(record => (TokenTypeHint.RefreshToken: TokenTypeHint, record)))
 
-  private def owned(record: Option[TokenRecord], clientId: ClientId): Option[TokenRecord] =
-    record.filter(_.clientId == clientId)
+  private def owned(record: Option[TokenRecord], client: Client): Option[TokenRecord] =
+    record.filter(held =>
+      held.clientId == client.id ||
+        (client.resourceServer && held.audience.exists(_.value == client.id.value))
+    )
 
   private def answer(found: (TokenTypeHint, TokenRecord)): F[IntrospectionResponse] = {
     val (kind, record) = found

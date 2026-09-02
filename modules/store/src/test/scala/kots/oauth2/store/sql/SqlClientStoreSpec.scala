@@ -38,6 +38,7 @@ abstract class SqlClientStoreSpec(backend: Backend) extends CatsEffectSuite {
     registrationTokenHash =
       Some(RegistrationTokenHash.of(unsafe(RegistrationToken.from("registration-token")))),
     secret = Some(unsafe(ClientSecret.from("s3cret"))),
+    resourceServer = true,
     certificateThumbprint = Some(unsafe(CertificateThumbprint.from(Fakes.ClientCertificateThumbprint)))
   )
 

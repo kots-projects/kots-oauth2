@@ -23,7 +23,8 @@ final case class Client(
     secret: Option[ClientSecret] = None,
     certificateSubject: Option[CertificateSubject] = None,
     certificateThumbprint: Option[CertificateThumbprint] = None,
-    grantTypes: Set[GrantType] = GrantType.all.toSet
+    grantTypes: Set[GrantType] = GrantType.all.toSet,
+    resourceServer: Boolean = false
 ) {
   def confidential: Boolean = authMethod != ClientAuthMethod.None
 
