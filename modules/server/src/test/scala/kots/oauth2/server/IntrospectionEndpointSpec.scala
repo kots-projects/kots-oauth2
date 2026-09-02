@@ -61,7 +61,10 @@ class IntrospectionEndpointSpec extends CatsEffectSuite {
       refresh: Option[String],
       owner: ClientId = clientId,
       accessExpiry: Instant = Start.plusSeconds(3600L),
-      identifier: GrantId = grant
+      identifier: GrantId = grant,
+      target: Option[kots.oauth2.core.Audience] = None,
+      key: Option[kots.oauth2.core.KeyThumbprint] = None,
+      certificate: Option[kots.oauth2.core.CertificateThumbprint] = None
   ): TokenRecord =
     TokenRecord(
       accessTokenHash = AccessTokenHash.of(unsafe(AccessToken.from(access))),
@@ -73,7 +76,10 @@ class IntrospectionEndpointSpec extends CatsEffectSuite {
       details = AuthorizationDetails.empty,
       issuedAt = Start,
       accessExpiresAt = accessExpiry,
-      refreshExpiresAt = refresh.map(_ => Start.plusSeconds(7200L))
+      refreshExpiresAt = refresh.map(_ => Start.plusSeconds(7200L)),
+      audience = target,
+      jkt = key,
+      x5t = certificate
     )
 
   private def setup(
@@ -124,6 +130,40 @@ class IntrospectionEndpointSpec extends CatsEffectSuite {
       assertEquals(body("token_type"), io.circe.Json.fromString("Bearer"))
       assertEquals(body("exp"), io.circe.Json.fromLong(Start.plusSeconds(3600L).getEpochSecond))
       assertEquals(body("iat"), io.circe.Json.fromLong(Start.getEpochSecond))
+    }
+  }
+
+  test("an access token answers its audience and its key confirmation") {
+    val target = unsafe(kots.oauth2.core.Audience.from("https://api.example"))
+    val key = unsafe(kots.oauth2.core.KeyThumbprint.from("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"))
+    val certificate =
+      unsafe(kots.oauth2.core.CertificateThumbprint.from("BemrEoEAcUobpCSYeBpZzeHt_OVDWYeWZSLeb4Y914o"))
+    for {
+      pair <- setup(List(token("at-1", None, target = Some(target), key = Some(key), certificate = Some(certificate))))
+      (endpoint, _) = pair
+      result <- introspect(endpoint, "at-1", Some("access_token"))
+      body = kots.oauth2.http.IntrospectionDocument.render(result.toOption.get)
+    } yield {
+      assertEquals(body("aud"), io.circe.Json.fromString("https://api.example"))
+      assertEquals(
+        body("cnf"),
+        io.circe.Json.obj(
+          "jkt" -> io.circe.Json.fromString(key.value),
+          "x5t#S256" -> io.circe.Json.fromString(certificate.value)
+        )
+      )
+    }
+  }
+
+  test("an unbound access token answers neither an audience nor a confirmation") {
+    for {
+      pair <- setup()
+      (endpoint, _) = pair
+      result <- introspect(endpoint, "at-1", Some("access_token"))
+      body = kots.oauth2.http.IntrospectionDocument.render(result.toOption.get)
+    } yield {
+      assert(!body.contains("aud"))
+      assert(!body.contains("cnf"))
     }
   }
 
