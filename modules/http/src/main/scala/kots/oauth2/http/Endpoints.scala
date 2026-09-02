@@ -296,9 +296,11 @@ object Endpoints {
 
   val RegisterPath: String = "register"
 
-  lazy val register: PublicEndpoint[Map[String, Json], OAuth2Error, Map[String, Json], Any] =
+  lazy val register
+      : PublicEndpoint[(Option[String], Map[String, Json]), OAuth2Error, Map[String, Json], Any] =
     sttp.tapir.endpoint.post
       .in(RegisterPath)
+      .in(Auth.bearer)
       .in(jsonBody[Map[String, Json]])
       .out(statusCode(StatusCode.Created).and(noStore(jsonBody[Map[String, Json]])))
       .errorOut(authorizeErrors)

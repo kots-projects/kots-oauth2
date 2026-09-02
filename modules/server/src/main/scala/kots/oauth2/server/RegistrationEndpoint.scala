@@ -15,10 +15,13 @@ final class RegistrationEndpoint[F[_]: Monad](
 ) extends RegisterLogic[F]
     with RegistrationManagementLogic[F] {
 
-  def apply(body: Map[String, Json]): F[Either[OAuth2Error, ClientRegistrationResponse]] =
+  def apply(
+      initial: Option[String],
+      body: Map[String, Json]
+  ): F[Either[OAuth2Error, ClientRegistrationResponse]] =
     Registration.parse(body) match {
       case Left(error)         => error.asLeft.pure[F]
-      case Right(registration) => service.register(registration)
+      case Right(registration) => service.register(registration, initial)
     }
 
   def read(clientId: String, token: Option[String]): F[Either[OAuth2Error, ClientRegistrationResponse]] =

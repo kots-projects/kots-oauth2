@@ -242,7 +242,7 @@ class EndpointsSpec extends FunSuite {
   test("the register endpoint is a json post answering created") {
     assertEquals(Endpoints.register.showPathTemplate(showQueryParam = None), "/register")
     assertEquals(Endpoints.register.method.map(_.method), Some("POST"))
-    assert(registerOperation.security.isEmpty)
+    assert(registerOperation.security.nonEmpty)
     assertEquals(
       registerOperation.requestBody.flatMap(_.toOption).map(_.content.keys.toList),
       Some(List("application/json"))

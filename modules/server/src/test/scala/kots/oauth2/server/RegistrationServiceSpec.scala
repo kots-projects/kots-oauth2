@@ -22,7 +22,10 @@ class RegistrationServiceSpec extends CatsEffectSuite {
   private def registration(method: ClientAuthMethod): ClientRegistration =
     ClientRegistration(Set(callback), method, unsafe(Scopes.parse("read")))
 
-  private def setup: IO[(RegistrationService[IO], InMemoryClientStore[IO])] = {
+  private def setup: IO[(RegistrationService[IO], InMemoryClientStore[IO])] =
+    bounded(RegistrationPolicy.unbounded)
+
+  private def bounded(policy: RegistrationPolicy): IO[(RegistrationService[IO], InMemoryClientStore[IO])] = {
     var calls: Int = 0
     val entropy = new Entropy[IO] {
       def bytes(n: Int): IO[Array[Byte]] = IO {
@@ -32,7 +35,62 @@ class RegistrationServiceSpec extends CatsEffectSuite {
     }
     InMemoryClientStore
       .create[IO](List.empty)
-      .map(clients => (new RegistrationService[IO](clients, entropy), clients))
+      .map(clients => (new RegistrationService[IO](clients, entropy, policy), clients))
+  }
+
+  private val ceiling: RegistrationPolicy = RegistrationPolicy(
+    scopes = Some(unsafe(Scopes.parse("read"))),
+    redirectSchemes = Some(Set("https")),
+    grantTypes = Some(Set(kots.oauth2.core.GrantType.AuthorizationCode))
+  )
+
+  test("a registration beyond the scope ceiling is refused on register and on update") {
+    val wide = registration(ClientAuthMethod.ClientSecretBasic).copy(scopes = unsafe(Scopes.parse("read admin")))
+    for {
+      pair <- bounded(ceiling)
+      (service, clients) = pair
+      minted <- service.register(registration(ClientAuthMethod.ClientSecretBasic))
+      refused <- service.register(wide)
+      response = minted.toOption.get
+      widened <- service.update(response.clientId.value, response.registrationToken.map(_.value), wide)
+      stored <- clients.find(response.clientId)
+    } yield {
+      assertEquals(refused.left.toOption.map(_.code), Some("invalid_client_metadata"))
+      assertEquals(widened.left.toOption.map(_.code), Some("invalid_client_metadata"))
+      assertEquals(stored.map(_.scopes), Some(unsafe(Scopes.parse("read"))))
+    }
+  }
+
+  test("a registration with a redirect scheme or a grant beyond the policy is refused") {
+    val custom = registration(ClientAuthMethod.ClientSecretBasic)
+      .copy(redirectUris = Set(unsafe(RedirectUri.from("com.example.app:/cb"))))
+    val granting = registration(ClientAuthMethod.ClientSecretBasic)
+      .copy(grantTypes = Set(kots.oauth2.core.GrantType.ClientCredentials))
+    for {
+      pair <- bounded(ceiling)
+      (service, _) = pair
+      scheme <- service.register(custom)
+      grant <- service.register(granting)
+    } yield {
+      assertEquals(scheme.left.toOption.map(_.code), Some("invalid_redirect_uri"))
+      assertEquals(grant.left.toOption.map(_.code), Some("invalid_client_metadata"))
+    }
+  }
+
+  test("an initial token is demanded when the policy holds one") {
+    val initial = unsafe(kots.oauth2.core.RegistrationToken.from("initial-1"))
+    val guarded = RegistrationPolicy(initialToken = Some(kots.oauth2.core.RegistrationTokenHash.of(initial)))
+    for {
+      pair <- bounded(guarded)
+      (service, _) = pair
+      bare <- service.register(registration(ClientAuthMethod.ClientSecretBasic))
+      wrong <- service.register(registration(ClientAuthMethod.ClientSecretBasic), Some("initial-2"))
+      right <- service.register(registration(ClientAuthMethod.ClientSecretBasic), Some("initial-1"))
+    } yield {
+      assertEquals(bare.left.toOption.map(_.code), Some("invalid_client"))
+      assertEquals(wrong.left.toOption.map(_.code), Some("invalid_client"))
+      assert(right.isRight)
+    }
   }
 
   test("a confidential registration mints a client with a hashed secret") {

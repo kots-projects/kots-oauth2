@@ -19,10 +19,19 @@ import kots.oauth2.store.ClientStore
 
 final class RegistrationService[F[_]: Monad](
     clients: ClientStore[F],
-    entropy: Entropy[F]
+    entropy: Entropy[F],
+    policy: RegistrationPolicy
 ) {
 
-  def register(registration: ClientRegistration): F[Either[OAuth2Error, ClientRegistrationResponse]] =
+  def register(
+      registration: ClientRegistration,
+      initial: Option[String] = None
+  ): F[Either[OAuth2Error, ClientRegistrationResponse]] =
+    if (!policy.opens(initial)) (RegistrationService.rejected: OAuth2Error).asLeft[ClientRegistrationResponse].pure[F]
+    else
+      policy.admits(registration).fold(_.asLeft[ClientRegistrationResponse].pure[F], _ => mint(registration))
+
+  private def mint(registration: ClientRegistration): F[Either[OAuth2Error, ClientRegistrationResponse]] =
     for {
       idRaw <- entropy.bytes(RegistrationService.IdEntropyBytes)
       secretRaw <- entropy.bytes(RegistrationService.SecretEntropyBytes)
@@ -66,7 +75,7 @@ final class RegistrationService[F[_]: Monad](
       token: Option[String],
       registration: ClientRegistration
   ): F[Either[OAuth2Error, ClientRegistrationResponse]] =
-    authorized(clientId, token).flatMap {
+    authorized(clientId, token).map(_.flatMap(client => policy.admits(registration).as(client))).flatMap {
       case Left(error)   => error.asLeft[ClientRegistrationResponse].pure[F]
       case Right(client) =>
         val method = registration.authMethod
@@ -156,7 +165,7 @@ object RegistrationService {
       method == ClientAuthMethod.TlsClientAuth ||
       method == ClientAuthMethod.SelfSignedTlsClientAuth
 
-  private val rejected: OAuth2Error = OAuth2Error.InvalidClient()
+  private[server] val rejected: OAuth2Error = OAuth2Error.InvalidClient()
 
   private def metadata(client: Client): ClientRegistrationResponse =
     ClientRegistrationResponse(
