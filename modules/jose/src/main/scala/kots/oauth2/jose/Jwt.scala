@@ -34,7 +34,8 @@ final case class JwtClaims(
     jkt: Option[KeyThumbprint] = None,
     x5t: Option[CertificateThumbprint] = None,
     notBefore: Option[Instant] = None,
-    details: AuthorizationDetails = AuthorizationDetails.empty
+    details: AuthorizationDetails = AuthorizationDetails.empty,
+    extra: Map[String, Json] = Map.empty
 )
 
 object Jwt {
@@ -44,7 +45,29 @@ object Jwt {
   val IdentityAssertionTyp: String = "oauth-id-jag+jwt"
 
   def issue(signing: SigningKey, claims: JwtClaims): Either[ParseFailure, String] =
-    Jws.sign(signing.alg, signing.kid, signing.key, render(claims), AccessTokenType)
+    Either
+      .cond(
+        claims.extra.keys.forall(!ReservedClaims.contains(_)),
+        (),
+        ParseFailure("Jwt", "an extra claim names a reserved claim")
+      )
+      .flatMap(_ => Jws.sign(signing.alg, signing.kid, signing.key, render(claims), AccessTokenType))
+
+  val ReservedClaims: Set[String] = Set(
+    "iss",
+    "sub",
+    "aud",
+    "exp",
+    "nbf",
+    "iat",
+    "jti",
+    "client_id",
+    "azp",
+    "scope",
+    "acr",
+    "cnf",
+    Details.Claim
+  )
 
   def claims(
       compact: String,
@@ -90,7 +113,8 @@ object Jwt {
           confirmation(claims) ++
           (if (claims.scopes.value.isEmpty) Nil
            else
-             List("scope" -> Json.fromString(claims.scopes.value.map(_.value).toVector.sorted.mkString(" "))))
+             List("scope" -> Json.fromString(claims.scopes.value.map(_.value).toVector.sorted.mkString(" ")))) ++
+          claims.extra.toList
       )
       .noSpaces
 
@@ -151,7 +175,10 @@ object Jwt {
       jkt,
       x5t,
       notBefore,
-      details
+      details,
+      json.asObject.fold(Map.empty[String, Json])(obj =>
+        obj.toMap.filter { case (name, _) => !ReservedClaims.contains(name) }
+      )
     )
 
   private def audiences(cursor: io.circe.HCursor): Either[ParseFailure, List[Audience]] =
