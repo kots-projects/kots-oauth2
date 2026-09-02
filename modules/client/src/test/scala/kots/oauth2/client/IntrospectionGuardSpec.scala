@@ -94,6 +94,51 @@ class IntrospectionGuardSpec extends CatsEffectSuite {
     }
   }
 
+  private val resource: kots.oauth2.core.Audience = unsafe(kots.oauth2.core.Audience.from("https://api.example"))
+
+  private val key: kots.oauth2.core.KeyThumbprint =
+    unsafe(kots.oauth2.core.KeyThumbprint.from("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"))
+
+  private def withAudience(demanded: Option[kots.oauth2.core.Audience])(seen: Seen, body: String) =
+    new IntrospectionGuard[IO](
+      transport(seen, answering(Status.Ok, body)),
+      endpoint,
+      unsafe(ClientId.from("resource-1")),
+      unsafe(ClientSecret.from("s3cret")),
+      clock,
+      demanded
+    )
+
+  test("a token meant for another resource is refused") {
+    val meant = active.dropRight(1) + ""","aud":"https://other.example"}"""
+    for {
+      asked <- seen
+      foreign <- withAudience(Some(resource))(asked, meant).verify(Some("Bearer t"), Scopes.empty)
+      unnamed <- withAudience(Some(resource))(asked, active).verify(Some("Bearer t"), Scopes.empty)
+      named <- withAudience(Some(resource))(asked, active.dropRight(1) + ""","aud":["https://api.example"]}""")
+        .verify(Some("Bearer t"), Scopes.empty)
+    } yield {
+      assertEquals(foreign.left.toOption, Some(BearerGuard.invalid("meant for another audience")))
+      assertEquals(unnamed.left.toOption, Some(BearerGuard.invalid("meant for another audience")))
+      assert(named.isRight)
+    }
+  }
+
+  test("a key bound token is refused without its proof key and accepted with it") {
+    val bound = active.dropRight(1) + s""","cnf":{"jkt":"${key.value}"}}"""
+    for {
+      asked <- seen
+      bare <- guard(asked, Status.Ok, bound).verify(Some("Bearer t"), Scopes.empty)
+      proven <- guard(asked, Status.Ok, bound).verify(Some("Bearer t"), Scopes.empty, proofKey = Some(key))
+    } yield {
+      assertEquals(
+        bare.left.toOption,
+        Some(BearerGuard.invalid("the token is bound to a key that is not proven"))
+      )
+      assert(proven.isRight)
+    }
+  }
+
   test("an inactive or lapsed token is challenged as invalid_token") {
     val lapsed = s"""{"active":true,"exp":${Start.minusSeconds(1L).getEpochSecond}}"""
     for {

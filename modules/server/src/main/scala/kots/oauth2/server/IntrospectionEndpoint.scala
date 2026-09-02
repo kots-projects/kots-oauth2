@@ -111,7 +111,10 @@ object IntrospectionEndpoint {
       record.issuedAt,
       IntrospectionEndpoint.expiry(kind, record),
       record.issuedAt,
-      if (record.grant.actsForAnOwner) Some(record.subject) else None
+      if (record.grant.actsForAnOwner) Some(record.subject) else None,
+      record.audience,
+      record.jkt,
+      record.x5t
     )
 
   private def expiry(kind: TokenTypeHint, record: TokenRecord): java.time.Instant =

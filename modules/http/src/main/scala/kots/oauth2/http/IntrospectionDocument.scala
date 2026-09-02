@@ -24,7 +24,14 @@ object IntrospectionDocument {
           "sub" -> Json.fromString(Wire[Subject].encode(active.subject))
         ) ++ active.username.map(owner =>
           "username" -> Json.fromString(Wire[Subject].encode(owner))
-        ) ++ (if (active.scopes.value.isEmpty) Map.empty[String, Json]
-              else Map("scope" -> Json.fromString(Wire[Scopes].encode(active.scopes))))
+        ) ++ active.audience.map(target => "aud" -> Json.fromString(target.value)) ++
+          confirmation(active) ++ (if (active.scopes.value.isEmpty) Map.empty[String, Json]
+                                   else Map("scope" -> Json.fromString(Wire[Scopes].encode(active.scopes))))
     }
+
+  private def confirmation(active: IntrospectionResponse.Active): Map[String, Json] = {
+    val members = active.jkt.map(key => "jkt" -> Json.fromString(key.value)).toList ++
+      active.x5t.map(certificate => "x5t#S256" -> Json.fromString(certificate.value)).toList
+    if (members.isEmpty) Map.empty else Map("cnf" -> Json.fromFields(members))
+  }
 }

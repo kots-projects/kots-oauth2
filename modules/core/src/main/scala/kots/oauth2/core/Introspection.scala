@@ -32,7 +32,10 @@ object IntrospectionResponse {
       issuedAt: Instant,
       expiresAt: Instant,
       notBefore: Instant,
-      username: Option[Subject] = None
+      username: Option[Subject] = None,
+      audience: Option[Audience] = None,
+      jkt: Option[KeyThumbprint] = None,
+      x5t: Option[CertificateThumbprint] = None
   ) extends IntrospectionResponse(true)
 
   object Active {
@@ -50,7 +53,10 @@ object IntrospectionResponse {
       issuedAt: Instant,
       expiresAt: Instant,
       notBefore: Instant,
-      username: Option[Subject] = None
+      username: Option[Subject] = None,
+      audience: Option[Audience] = None,
+      jkt: Option[KeyThumbprint] = None,
+      x5t: Option[CertificateThumbprint] = None
   ): IntrospectionResponse =
-    Active(kind, scopes, clientId, subject, issuedAt, expiresAt, notBefore, username)
+    Active(kind, scopes, clientId, subject, issuedAt, expiresAt, notBefore, username, audience, jkt, x5t)
 }
