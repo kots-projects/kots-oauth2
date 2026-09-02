@@ -6,6 +6,7 @@ val Tapir = "1.11.50"
 val Circe = "0.14.16"
 val Http4s = "0.23.30"
 val Data = "0.1.0"
+val Secrets = "0.1.0-SNAPSHOT"
 
 ThisBuild / organization := "io.github.kots-projects.oauth2"
 ThisBuild / publishTo := Some(Registry.publishing("kots-oauth2"))
@@ -78,6 +79,7 @@ lazy val store = module("store")
     libraryDependencies ++= Seq(
       "org.typelevel" %% "cats-effect" % "3.6.0",
       "io.github.kots-projects.data" %% "kots-data-core" % Data,
+      "io.github.kots-projects.secrets" %% "kots-secrets-core" % Secrets,
       "io.github.kots-projects.data" %% "kots-data-jdbc" % Data % Test,
       "io.github.kots-projects.data" %% "kots-data-net" % Data % Test,
       "io.github.kots-projects.data" %% "kots-data-pg" % Data % Test,
