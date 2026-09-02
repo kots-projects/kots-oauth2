@@ -57,6 +57,21 @@ class JwtSpec extends FunSuite {
     assertEquals(Jwt.claims(compact, published, Start), Right(bare))
   }
 
+  test("a consumer claim round trips through issue and verify") {
+    val extended = claims.copy(extra =
+      Map("tenant" -> io.circe.Json.fromString("acme"), "roles" -> io.circe.Json.arr(io.circe.Json.fromString("a")))
+    )
+    val compact = Jwt.issue(Fakes.signingKey, extended).toOption.get
+    assertEquals(Jwt.claims(compact, published, Start), Right(extended))
+  }
+
+  test("a reserved claim name in the extra claims is refused") {
+    Jwt.ReservedClaims.foreach { name =>
+      val clashing = claims.copy(extra = Map(name -> io.circe.Json.fromString("x")))
+      assert(Jwt.issue(Fakes.signingKey, clashing).isLeft, name)
+    }
+  }
+
   test("a token with an acr claim round trips it") {
     val stepped = claims.copy(acr = Some(unsafe(kots.oauth2.core.Acr.from("gold"))))
     val compact = Jwt.issue(Fakes.signingKey, stepped).toOption.get
