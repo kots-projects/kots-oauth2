@@ -19,7 +19,7 @@ import kots.oauth2.store.TokenStore
 
 final class InMemoryTokenStore[F[_]: Monad] private (
     state: Ref[F, Map[AccessTokenHash, TokenRecord]],
-    retired: Ref[F, Map[RefreshTokenHash, GrantId]],
+    retired: Ref[F, Map[RefreshTokenHash, InMemoryTokenStore.Retired]],
     clock: Clock[F]
 ) extends TokenStore[F] {
 
@@ -59,12 +59,20 @@ final class InMemoryTokenStore[F[_]: Monad] private (
     state
       .modify { tokens =>
         val (claimed, kept) = tokens.partition { case (_, record) => record.matchesRefresh(refreshToken) }
-        (kept, claimed.nonEmpty)
+        (kept, claimed.values.headOption.map(_.refreshExpiresAt))
       }
-      .flatMap(claimed => retired.update(_.updated(RefreshTokenHash.of(refreshToken), grantId)).as(claimed))
+      .flatMap(claimed =>
+        retired
+          .update { entries =>
+            val hash = RefreshTokenHash.of(refreshToken)
+            val expiry = claimed.flatten.orElse(entries.get(hash).flatMap(_.expiresAt))
+            entries.updated(hash, InMemoryTokenStore.Retired(grantId, expiry))
+          }
+          .as(claimed.isDefined)
+      )
 
   def rotated(refreshToken: RefreshToken): F[Option[GrantId]] =
-    retired.get.map(_.get(RefreshTokenHash.of(refreshToken)))
+    retired.get.map(_.get(RefreshTokenHash.of(refreshToken)).map(_.grantId))
 
   def revoke(token: RevocationToken, hint: Option[TokenTypeHint], clientId: ClientId): F[Option[GrantId]] =
     state.modify { tokens =>
@@ -80,12 +88,13 @@ final class InMemoryTokenStore[F[_]: Monad] private (
 
   def sweep: F[Int] =
     clock.instant.flatMap { now =>
-      state.modify { tokens =>
-        val (dead, live) = tokens.partition { case (_, record) =>
-          record.isAccessExpired(now) && record.isRefreshExpired(now)
+      retired.update(_.filterNot { case (_, entry) => entry.expiresAt.exists(!now.isBefore(_)) }) >>
+        state.modify { tokens =>
+          val (dead, live) = tokens.partition { case (_, record) =>
+            record.isAccessExpired(now) && record.isRefreshExpired(now)
+          }
+          (live, dead.size)
         }
-        (live, dead.size)
-      }
     }
 
   private def owned(
@@ -112,9 +121,11 @@ final class InMemoryTokenStore[F[_]: Monad] private (
 
 object InMemoryTokenStore {
 
+  private[memory] final case class Retired(grantId: GrantId, expiresAt: Option[java.time.Instant])
+
   def create[F[_]: cats.effect.Sync](clock: Clock[F]): F[InMemoryTokenStore[F]] =
     for {
       state <- Ref.of[F, Map[AccessTokenHash, TokenRecord]](Map.empty)
-      retired <- Ref.of[F, Map[RefreshTokenHash, GrantId]](Map.empty)
+      retired <- Ref.of[F, Map[RefreshTokenHash, InMemoryTokenStore.Retired]](Map.empty)
     } yield new InMemoryTokenStore(state, retired, clock)
 }

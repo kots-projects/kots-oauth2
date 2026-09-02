@@ -326,6 +326,25 @@ class MemoryStoresSpec extends CatsEffectSuite {
     }
   }
 
+  test("a sweep drops a retired refresh token once its lifetime has passed") {
+    val grant = unsafe(GrantId.from("grant-1"))
+    val refresh = unsafe(RefreshToken.from("rt-1"))
+    for {
+      moment <- IO(new TestClock(start, Duration.ofSeconds(3601L)))
+      store <- InMemoryTokenStore.create[IO](clockOf(moment))
+      _ <- store.save(token("at-1", Some("rt-1"), "grant-1"))
+      _ <- store.retire(refresh, grant)
+      _ <- store.sweep
+      before <- store.rotated(refresh)
+      _ <- IO(moment.advance())
+      _ <- store.sweep
+      after <- store.rotated(refresh)
+    } yield {
+      assertEquals(before, Some(grant))
+      assertEquals(after, None)
+    }
+  }
+
   test("a retired refresh token is remembered once for the grant it issued") {
     val first = unsafe(GrantId.from("grant-1"))
     val second = unsafe(GrantId.from("grant-2"))
