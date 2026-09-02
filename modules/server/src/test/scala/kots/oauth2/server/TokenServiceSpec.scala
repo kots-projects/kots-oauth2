@@ -897,6 +897,45 @@ class TokenServiceSpec extends CatsEffectSuite {
     }
   }
 
+  test("a refresh does not revive a grant revoked after it was read") {
+    for {
+      triple <- setup(record("code-1"))
+      (service, tokens, grants) = triple
+      first <- service.authorizationCode(request("code-1", verifier), client())
+      issued = first.toOption.get
+      racing = new kots.oauth2.store.GrantStore[IO] {
+        def save(grant: Grant): IO[Unit] = grants.save(grant)
+        def find(id: GrantId): IO[Option[Grant]] = grants.find(id) <* grants.revoke(id)
+        def revoke(id: GrantId): IO[Unit] = grants.revoke(id)
+      }
+      clock = new Clock[IO] {
+        def instant: IO[Instant] = IO.pure(Start)
+      }
+      entropy = new Entropy[IO] {
+        def bytes(n: Int): IO[Array[Byte]] = IO(Array.fill(n)(9.toByte))
+      }
+      codes <- InMemoryCodeStore.create[IO](clock)
+      devices <- InMemoryDeviceStore.create[IO](clock)
+      racer = new TokenService[IO](codes, tokens, racing, devices, clock, entropy, LifetimePolicy.defaults)
+      _ <- racer.refresh(TokenRequest.Refresh(issued.refreshToken.get, None, clientId), client())
+      grant <- grants.find(issued.record.grantId)
+    } yield assertEquals(grant.map(_.revoked), Some(true))
+  }
+
+  test("a narrowed refresh leaves the scopes of the grant as granted") {
+    for {
+      triple <- setup(record("code-1"))
+      (service, _, grants) = triple
+      first <- service.authorizationCode(request("code-1", verifier), client())
+      issued = first.toOption.get
+      _ <- service.refresh(
+        TokenRequest.Refresh(issued.refreshToken.get, Some(Scopes.empty), clientId),
+        client()
+      )
+      grant <- grants.find(issued.record.grantId)
+    } yield assertEquals(grant.map(_.scopes), Some(unsafe(Scopes.parse("read"))))
+  }
+
   test("an unknown code revokes nothing") {
     val kept = unsafe(GrantId.from("grant-1"))
     for {

@@ -524,8 +524,11 @@ final class TokenService[F[_]: Monad](
           val event =
             if (mint.grantId.isEmpty) AuditEvent.Issued(mint.clientId, mint.subject, grantId, mint.grant)
             else AuditEvent.Refreshed(mint.clientId, mint.subject, grantId)
-          grants
-            .save(Grant(grantId, mint.clientId, mint.subject, mint.scopes, mint.details, revoked = false))
+          val saved =
+            if (mint.grantId.isEmpty)
+              grants.save(Grant(grantId, mint.clientId, mint.subject, mint.scopes, mint.details, revoked = false))
+            else ().pure[F]
+          saved
             .flatMap(_ => tokens.save(minted))
             .flatMap(_ => auditLog.record(event))
             .as(Right(IssuedToken(accessToken, refreshToken, minted)))
