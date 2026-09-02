@@ -137,6 +137,17 @@ abstract class SqlTokenStoreSpec(backend: Backend) extends CatsEffectSuite {
     }
   }
 
+  stores.test("retiring a refresh token answers true once and false after") { case (store, _) =>
+    for {
+      _ <- store.save(record())
+      first <- store.retire(refresh, grant)
+      second <- store.retire(refresh, grant)
+    } yield {
+      assert(first)
+      assert(!second)
+    }
+  }
+
   stores.test("revoking a refresh token answers the grant and drops its family") { case (store, _) =>
     for {
       _ <- store.save(record())

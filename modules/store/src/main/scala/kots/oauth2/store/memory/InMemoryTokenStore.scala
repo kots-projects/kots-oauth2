@@ -55,8 +55,13 @@ final class InMemoryTokenStore[F[_]: Monad] private (
   def revokeGrant(grantId: GrantId): F[Unit] =
     state.update(_.filterNot { case (_, record) => record.grantId == grantId })
 
-  def retire(refreshToken: RefreshToken, grantId: GrantId): F[Unit] =
-    drop(refreshToken) >> retired.update(_.updated(RefreshTokenHash.of(refreshToken), grantId))
+  def retire(refreshToken: RefreshToken, grantId: GrantId): F[Boolean] =
+    state
+      .modify { tokens =>
+        val (claimed, kept) = tokens.partition { case (_, record) => record.matchesRefresh(refreshToken) }
+        (kept, claimed.nonEmpty)
+      }
+      .flatMap(claimed => retired.update(_.updated(RefreshTokenHash.of(refreshToken), grantId)).as(claimed))
 
   def rotated(refreshToken: RefreshToken): F[Option[GrantId]] =
     retired.get.map(_.get(RefreshTokenHash.of(refreshToken)))
