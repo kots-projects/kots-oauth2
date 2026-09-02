@@ -5,6 +5,7 @@ import java.time.Instant
 
 import cats.effect.IO
 import cats.effect.kernel.Ref
+import cats.syntax.all._
 import kots.oauth2.core.Clock
 import kots.oauth2.core.Issuer
 import kots.oauth2.core.Lifetime
@@ -110,6 +111,64 @@ class DiscoverySpec extends CatsEffectSuite {
       assertEquals(second.map(_.keys.length), Right(1): Either[ParseFailure, Int])
       assertEquals(count, 2)
     }
+  }
+
+  private def failing(down: Ref[IO, Boolean], fetches: Ref[IO, Int], padding: Int = 0): Client[IO] =
+    Client.fromHttpApp(HttpApp[IO] { request =>
+      val encoder = org.http4s.EntityEncoder.stringEncoder[IO](Charset.`UTF-8`)
+      fetches.update(_ + 1) >> down.get.map { refused =>
+        val body =
+          if (request.uri.path.toString.contains("jwks")) jwksBody("key-1") + " " * padding
+          else metadataBody
+        if (refused) Response[IO](Status.InternalServerError)
+        else Response[IO](Status.Ok).withEntity(body)(encoder)
+      }
+    })
+
+  test("the stale key set serves when a refetch after the lifetime fails") {
+    val ticking = new TestClock(start, Duration.ofSeconds(1L))
+    for {
+      fetches <- Ref.of[IO, Int](0)
+      down <- Ref.of[IO, Boolean](false)
+      discovery <- Discovery.create[IO](failing(down, fetches), issuer, clockOf(ticking), ttl)
+      _ <- discovery.keys
+      _ <- down.set(true)
+      _ <- IO(ticking.advance(301L))
+      stale <- discovery.keys
+      found <- discovery.key(Fakes.keyId("key-1"))
+    } yield {
+      assertEquals(stale.toOption.map(_.keys.length), Some(1))
+      assertEquals(found.toOption.map(_.kid.value), Some("key-1"))
+    }
+  }
+
+  test("unknown kids refetch the key set once inside the cooldown") {
+    val ticking = new TestClock(start, Duration.ofSeconds(1L))
+    for {
+      fetches <- Ref.of[IO, Int](0)
+      down <- Ref.of[IO, Boolean](false)
+      discovery <- Discovery.create[IO](failing(down, fetches), issuer, clockOf(ticking), ttl)
+      _ <- discovery.keys
+      before <- fetches.get
+      _ <- List("a", "b", "c", "d").traverse_(name => discovery.key(Fakes.keyId(name)))
+      after <- fetches.get
+    } yield assertEquals(after - before, 1)
+  }
+
+  test("a body beyond the cap is refused") {
+    val ticking = new TestClock(start, Duration.ofSeconds(1L))
+    for {
+      fetches <- Ref.of[IO, Int](0)
+      down <- Ref.of[IO, Boolean](false)
+      discovery <- Discovery.create[IO](
+        failing(down, fetches, padding = 4096),
+        issuer,
+        clockOf(ticking),
+        ttl,
+        maxBody = 2048
+      )
+      keys <- discovery.keys
+    } yield assert(keys.isLeft)
   }
 
   test("a metadata document naming another issuer is refused") {

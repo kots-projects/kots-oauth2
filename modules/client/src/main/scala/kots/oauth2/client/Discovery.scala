@@ -5,6 +5,8 @@ import java.time.Instant
 import cats.syntax.all._
 import cats.effect.Concurrent
 import cats.effect.kernel.Ref
+import cats.effect.std.Semaphore
+import fs2.Chunk
 
 import kots.oauth2.core.Clock
 import kots.oauth2.core.EndpointUri
@@ -34,15 +36,20 @@ final class Discovery[F[_]: Concurrent] private (
     document: String,
     clock: Clock[F],
     ttl: Lifetime,
+    cooldown: Lifetime,
+    maxBody: Int,
     documents: Ref[F, Option[(Instant, DiscoveredMetadata)]],
-    published: Ref[F, Option[(Instant, Jwks)]]
+    published: Ref[F, Option[(Instant, Jwks)]],
+    forced: Ref[F, Option[Instant]],
+    documentsGate: Semaphore[F],
+    publishedGate: Semaphore[F]
 ) {
 
   def metadata: F[Either[ParseFailure, DiscoveredMetadata]] =
-    cached(documents)(fetchMetadata)
+    cached(documents, documentsGate)(fetchMetadata)
 
   def keys: F[Either[ParseFailure, Jwks]] =
-    cached(published)(fetchKeys)
+    cached(published, publishedGate)(fetchKeys)
 
   def key(kid: KeyId): F[Either[ParseFailure, Jwk]] =
     keys.flatMap {
@@ -51,8 +58,9 @@ final class Discovery[F[_]: Concurrent] private (
         set.find(kid) match {
           case Some(found) => found.asRight[ParseFailure].pure[F]
           case None        =>
-            published.set(None) >> keys.map(
-              _.flatMap(_.find(kid).toRight(ParseFailure("Discovery", "no key for the kid")))
+            refetched >> published.get.map(
+              _.toRight(ParseFailure("Discovery", "no key for the kid"))
+                .flatMap(_._2.find(kid).toRight(ParseFailure("Discovery", "no key for the kid")))
             )
         }
     }
@@ -60,19 +68,49 @@ final class Discovery[F[_]: Concurrent] private (
   def refresh: F[Unit] =
     documents.set(None) >> published.set(None)
 
+  private def refetched: F[Unit] =
+    clock.instant.flatMap { now =>
+      forced
+        .modify {
+          case Some(last) if !Lifetime.isExpired(now, last, cooldown) => (Some(last), false)
+          case _                                                      => (Some(now), true)
+        }
+        .flatMap(allowed =>
+          if (allowed)
+            publishedGate.permit.surround(fetchKeys.flatMap {
+              case Right(value) => published.set(Some((now, value)))
+              case Left(_)      => ().pure[F]
+            })
+          else ().pure[F]
+        )
+    }
+
   private def cached[A](
-      cache: Ref[F, Option[(Instant, A)]]
+      cache: Ref[F, Option[(Instant, A)]],
+      lock: Semaphore[F]
   )(fetch: F[Either[ParseFailure, A]]): F[Either[ParseFailure, A]] =
     clock.instant.flatMap { now =>
       cache.get.flatMap {
         case Some((fetchedAt, value)) if !Lifetime.isExpired(now, fetchedAt, ttl) =>
           value.asRight[ParseFailure].pure[F]
-        case _ =>
-          fetch.flatMap {
-            case Right(value) => cache.set(Some((now, value))).as(Right(value): Either[ParseFailure, A])
-            case left         => left.pure[F]
-          }
+        case _ => lock.permit.surround(renewed(cache, fetch, now))
       }
+    }
+
+  private def renewed[A](
+      cache: Ref[F, Option[(Instant, A)]],
+      fetch: F[Either[ParseFailure, A]],
+      now: Instant
+  ): F[Either[ParseFailure, A]] =
+    cache.get.flatMap {
+      case Some((fetchedAt, value)) if !Lifetime.isExpired(now, fetchedAt, ttl) =>
+        value.asRight[ParseFailure].pure[F]
+      case stale =>
+        fetch.flatMap {
+          case Right(value) => cache.set(Some((now, value))).as(Right(value): Either[ParseFailure, A])
+          case Left(failure) =>
+            stale.fold(failure.asLeft[A])(_._2.asRight[ParseFailure]).pure[F]
+        }
     }
 
   private def fetchMetadata: F[Either[ParseFailure, DiscoveredMetadata]] =
@@ -87,43 +125,72 @@ final class Discovery[F[_]: Concurrent] private (
 
   private def body(location: String): F[Either[ParseFailure, String]] =
     transport.run(Request[F](uri = Uri.unsafeFromString(location))).use { response =>
-      response.bodyText.compile.string.map(text =>
-        if (response.status.isSuccess) Right(text)
-        else Left(ParseFailure("Discovery", s"answered ${response.status.code}"))
-      )
+      if (!response.status.isSuccess)
+        (Left(ParseFailure("Discovery", s"answered ${response.status.code}")): Either[ParseFailure, String]).pure[F]
+      else
+        response.body.take(maxBody.toLong + 1L).compile.to(Chunk).map { bytes =>
+          if (bytes.size > maxBody) Left(ParseFailure("Discovery", "the document is too large"))
+          else Right(new String(bytes.toArray, java.nio.charset.StandardCharsets.UTF_8))
+        }
     }
 }
 
 object Discovery {
 
+  val MaxBody: Int = 1048576
+
+  val Cooldown: Lifetime = Lifetime.fromSeconds(10L).toOption.get
+
   def create[F[_]: Concurrent](
       transport: Client[F],
       issuer: Issuer,
       clock: Clock[F],
-      ttl: Lifetime
+      ttl: Lifetime,
+      cooldown: Lifetime = Cooldown,
+      maxBody: Int = MaxBody
   ): F[Discovery[F]] =
-    at(transport, issuer, "oauth-authorization-server", clock, ttl)
+    at(transport, issuer, "oauth-authorization-server", clock, ttl, cooldown, maxBody)
 
   /** The same, reading the document an OpenID Connect issuer publishes. */
   def openId[F[_]: Concurrent](
       transport: Client[F],
       issuer: Issuer,
       clock: Clock[F],
-      ttl: Lifetime
+      ttl: Lifetime,
+      cooldown: Lifetime = Cooldown,
+      maxBody: Int = MaxBody
   ): F[Discovery[F]] =
-    at(transport, issuer, "openid-configuration", clock, ttl)
+    at(transport, issuer, "openid-configuration", clock, ttl, cooldown, maxBody)
 
   private def at[F[_]: Concurrent](
       transport: Client[F],
       issuer: Issuer,
       document: String,
       clock: Clock[F],
-      ttl: Lifetime
+      ttl: Lifetime,
+      cooldown: Lifetime,
+      maxBody: Int
   ): F[Discovery[F]] =
     for {
       documents <- Ref.of[F, Option[(Instant, DiscoveredMetadata)]](None)
       published <- Ref.of[F, Option[(Instant, Jwks)]](None)
-    } yield new Discovery(transport, issuer, document, clock, ttl, documents, published)
+      forced <- Ref.of[F, Option[Instant]](None)
+      documentsGate <- Semaphore[F](1L)
+      publishedGate <- Semaphore[F](1L)
+    } yield new Discovery(
+      transport,
+      issuer,
+      document,
+      clock,
+      ttl,
+      cooldown,
+      maxBody,
+      documents,
+      published,
+      forced,
+      documentsGate,
+      publishedGate
+    )
 
   private def metadataOf(expected: Issuer, text: String): Either[ParseFailure, DiscoveredMetadata] =
     for {
