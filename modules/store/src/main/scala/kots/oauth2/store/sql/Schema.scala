@@ -110,6 +110,10 @@ object Schema {
     Migration(
       9,
       "ALTER TABLE codes ADD COLUMN redirect_supplied BOOLEAN DEFAULT TRUE NOT NULL"
+    ),
+    Migration(
+      10,
+      "ALTER TABLE clients ADD COLUMN resource_server BOOLEAN DEFAULT FALSE NOT NULL"
     )
   )
 }

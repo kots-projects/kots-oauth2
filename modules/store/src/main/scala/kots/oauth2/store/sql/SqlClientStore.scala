@@ -49,7 +49,8 @@ final class SqlClientStore[F[_]: MonadCancelThrow] private (database: Database[F
             param(client.secret.map(_.value)),
             param(client.certificateSubject.map(_.value)),
             param(client.certificateThumbprint.map(_.value)),
-            param(client.grantTypes.map(_.value).toList.sorted.mkString(" "))
+            param(client.grantTypes.map(_.value).toList.sorted.mkString(" ")),
+            param(client.resourceServer)
           )}"
       ) *>
       client.keys.keys.zipWithIndex.traverse_ { case (key, index) =>
@@ -84,7 +85,7 @@ object SqlClientStore {
 
   private val Columns: Fragment = Fragment.sql(
     "client_id, redirect_uris, scopes, auth_method, secret_hash, registration_token_hash, secret, " +
-      "certificate_subject, certificate_thumbprint, grant_types"
+      "certificate_subject, certificate_thumbprint, grant_types, resource_server"
   )
 
   private type Row = (
@@ -97,7 +98,8 @@ object SqlClientStore {
       Option[String],
       Option[String],
       Option[String],
-      Option[String]
+      Option[String],
+      Boolean
   )
 
   private val Row: Decoder[Row] = (
@@ -110,7 +112,8 @@ object SqlClientStore {
     Decoder[Option[String]],
     Decoder[Option[String]],
     Decoder[Option[String]],
-    Decoder[Option[String]]
+    Decoder[Option[String]],
+    Decoder[Boolean]
   ).tupled
 
   private def split(joined: String): List[String] = joined.split(' ').toList.filter(_.nonEmpty)
@@ -127,7 +130,8 @@ object SqlClientStore {
             secret,
             subject,
             thumbprint,
-            grants
+            grants,
+            resourceServer
           ) =>
         for {
           clientId <- ClientId.from(id)
@@ -151,7 +155,8 @@ object SqlClientStore {
           plain,
           certificate,
           print,
-          allowed.fold(GrantType.all.toSet)(_.toSet)
+          allowed.fold(GrantType.all.toSet)(_.toSet),
+          resourceServer
         )
     }
 
