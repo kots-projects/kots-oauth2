@@ -62,7 +62,9 @@ final class DeviceAuthorizationService[F[_]: Monad](
                     resource = request.resource
                   )
                 )
-                .as(
+                .map(saved =>
+                  if (!saved) (OAuth2Error.TemporarilyUnavailable(): OAuth2Error).asLeft[DeviceAuthorizationResponse]
+                  else
                   Right(
                     DeviceAuthorizationResponse(
                       deviceCode = deviceCode,

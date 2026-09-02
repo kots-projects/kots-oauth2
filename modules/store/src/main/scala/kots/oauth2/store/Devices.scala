@@ -28,7 +28,7 @@ final case class DeviceRecord(
 
 trait DeviceStore[F[_]] {
 
-  def save(record: DeviceRecord): F[Unit]
+  def save(record: DeviceRecord): F[Boolean]
 
   def pending(userCode: UserCode): F[Option[DeviceRecord]]
 

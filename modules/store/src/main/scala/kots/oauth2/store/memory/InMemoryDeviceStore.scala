@@ -17,8 +17,15 @@ final class InMemoryDeviceStore[F[_]: Monad] private (
     clock: Clock[F]
 ) extends DeviceStore[F] {
 
-  def save(record: DeviceRecord): F[Unit] =
-    state.update(_.updated(record.deviceCode, record))
+  def save(record: DeviceRecord): F[Boolean] =
+    clock.instant.flatMap(now =>
+      state.modify { devices =>
+        val taken = devices.values.exists(other =>
+          other.deviceCode != record.deviceCode && other.userCode == record.userCode && !other.isExpired(now)
+        )
+        if (taken) (devices, false) else (devices.updated(record.deviceCode, record), true)
+      }
+    )
 
   def pending(userCode: UserCode): F[Option[DeviceRecord]] =
     clock.instant.flatMap(now =>

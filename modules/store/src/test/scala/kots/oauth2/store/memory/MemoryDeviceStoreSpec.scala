@@ -52,6 +52,24 @@ class MemoryDeviceStoreSpec extends CatsEffectSuite {
     InMemoryDeviceStore.create[IO](clock).flatMap(devices => devices.save(record(expiresAt)).as(devices))
   }
 
+  test("a live duplicate user code is refused and an approval decides one device") {
+    val rival = record(start.plusSeconds(600L)).copy(deviceCode = unsafe(DeviceCode.from("device-2")))
+    for {
+      devices <- store(start.plusSeconds(600L))
+      refused <- devices.save(rival)
+      resaved <- devices.save(record(start.plusSeconds(600L)))
+      approved <- devices.approve(user, subject)
+      second <- devices.poll(rival.deviceCode)
+      first <- devices.poll(device)
+    } yield {
+      assertEquals(refused, false)
+      assertEquals(resaved, true)
+      assertEquals(approved, true)
+      assertEquals(second, None)
+      assertEquals(first.flatMap(_.subject), Some(subject))
+    }
+  }
+
   test("a saved record is polled back and the poll instant is recorded") {
     for {
       devices <- store(start.plusSeconds(600L))

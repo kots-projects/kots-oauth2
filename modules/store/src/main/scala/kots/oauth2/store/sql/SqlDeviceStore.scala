@@ -22,27 +22,40 @@ import kots.oauth2.store.DeviceRecord
 import kots.oauth2.store.DeviceStore
 import kots.oauth2.store.sql.Sql._
 
-final class SqlDeviceStore[F[_]: MonadCancelThrow] private (database: Database[F], clock: Clock[F])
+final class SqlDeviceStore[F[_]] private (database: Database[F], clock: Clock[F])(implicit
+    F: MonadCancelThrow[F]
+)
     extends DeviceStore[F] {
 
-  def save(record: DeviceRecord): F[Unit] = database.transaction.use { transaction =>
-    remove(transaction, record.deviceCode) *>
-      transaction
-        .execute(
-          sql"INSERT INTO devices(${SqlDeviceStore.Columns}) ${values(
-              param(record.deviceCode.value),
-              param(record.userCode.value),
-              param(record.clientId.value),
-              param(Wire[Scopes].encode(record.scopes)),
-              moment(record.expiresAt),
-              param(record.subject.map(_.value)),
-              param(record.denied),
-              moment(record.lastPolledAt),
-              param(record.resource.map(_.value))
-            )}"
-        )
-        .void
-  }
+  def save(record: DeviceRecord): F[Boolean] =
+    clock.instant.flatMap(now =>
+      database.transaction.use { transaction =>
+        transaction
+          .query[String](
+            sql"SELECT device_code FROM devices WHERE user_code = ${param(record.userCode.value)} AND device_code <> ${param(record.deviceCode.value)} AND expires_at > ${moment(now)}"
+          )
+          .flatMap(taken =>
+            if (taken.nonEmpty) F.pure(false)
+            else
+              remove(transaction, record.deviceCode) *>
+                transaction
+                  .execute(
+                    sql"INSERT INTO devices(${SqlDeviceStore.Columns}) ${values(
+                        param(record.deviceCode.value),
+                        param(record.userCode.value),
+                        param(record.clientId.value),
+                        param(Wire[Scopes].encode(record.scopes)),
+                        moment(record.expiresAt),
+                        param(record.subject.map(_.value)),
+                        param(record.denied),
+                        moment(record.lastPolledAt),
+                        param(record.resource.map(_.value))
+                      )}"
+                  )
+                  .as(true)
+          )
+      }
+    )
 
   def pending(userCode: UserCode): F[Option[DeviceRecord]] =
     clock.instant.flatMap(now =>
@@ -96,7 +109,7 @@ final class SqlDeviceStore[F[_]: MonadCancelThrow] private (database: Database[F
       database.session.use { session =>
         session
           .execute(
-            sql"UPDATE devices SET $assignment WHERE user_code = ${param(userCode.value)} AND subject IS NULL AND denied = FALSE AND expires_at > ${moment(now)}"
+            sql"UPDATE devices SET $assignment WHERE device_code = (SELECT device_code FROM devices WHERE user_code = ${param(userCode.value)} AND subject IS NULL AND denied = FALSE AND expires_at > ${moment(now)} ORDER BY expires_at DESC LIMIT 1)"
           )
           .map(_ == 1L)
       }
