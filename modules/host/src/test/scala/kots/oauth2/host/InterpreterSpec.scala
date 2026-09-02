@@ -224,7 +224,7 @@ class InterpreterSpec extends CatsEffectSuite {
         new DeviceAuthorizationService[IO](devices, clock, entropy, LifetimePolicy.defaults, verification)
       )
       limiter <- kots.oauth2.store.memory.InMemoryRateLimiter.create[IO](clock, 30, 60L)
-      approval = new kots.oauth2.server.DeviceVerificationEndpoint[IO](devices, login, "form-secret")
+      approval = new kots.oauth2.server.DeviceVerificationEndpoint[IO](devices, login, "form-secret", clock)
     } yield (
       Interpreter.routes[IO](
         List(

@@ -201,7 +201,7 @@ object Development {
           entropy,
           RegistrationPolicy.unbounded
         ))
-      verification = new DeviceVerificationEndpoint[F](devices, login, SeedFormSecret)
+      verification = new DeviceVerificationEndpoint[F](devices, login, SeedFormSecret, clock)
     } yield assembledOf(
       List(codes.sweep, tokens.sweep, devices.sweep, pushed.sweep, replays.sweep),
       Interpreter.routes[F](

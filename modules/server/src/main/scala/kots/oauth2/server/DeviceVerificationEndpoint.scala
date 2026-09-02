@@ -2,11 +2,16 @@ package kots.oauth2.server
 
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.time.Duration
+import java.time.Instant
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 import cats.syntax.all._
 import cats.Monad
 
 import kots.oauth2.core.ClientId
+import kots.oauth2.core.Clock
 import kots.oauth2.core.OAuth2Error
 import kots.oauth2.core.Scopes
 import kots.oauth2.core.Subject
@@ -19,7 +24,9 @@ import kots.oauth2.store.DeviceStore
 final class DeviceVerificationEndpoint[F[_]: Monad](
     devices: DeviceStore[F],
     login: Login[F],
-    secret: String
+    secret: String,
+    clock: Clock[F],
+    lifetime: Duration = DeviceVerificationEndpoint.TokenLifetime
 ) extends VerificationLogic[F] {
 
   def page(session: Option[String]): F[Either[OAuth2Error, String]] =
@@ -47,20 +54,16 @@ final class DeviceVerificationEndpoint[F[_]: Monad](
       code: UserCode,
       parameters: Map[String, String]
   ): F[Either[OAuth2Error, String]] =
-    devices.pending(code).flatMap {
-      case None         => DeviceVerificationEndpoint.unknown.asRight[OAuth2Error].pure[F]
-      case Some(record) =>
+    (devices.pending(code), clock.instant).tupled.flatMap {
+      case (None, _)         => DeviceVerificationEndpoint.unknown.asRight[OAuth2Error].pure[F]
+      case (Some(record), now) =>
         parameters.get(DeviceVerificationEndpoint.TokenParameter) match {
           case None =>
             DeviceVerificationEndpoint
-              .confirmation(record, DeviceVerificationEndpoint.token(secret, id, code))
+              .confirmation(record, DeviceVerificationEndpoint.token(secret, id, code, now.plus(lifetime)))
               .asRight[OAuth2Error]
               .pure[F]
-          case Some(raw)
-              if !DeviceVerificationEndpoint.same(
-                raw,
-                DeviceVerificationEndpoint.token(secret, id, code)
-              ) =>
+          case Some(raw) if !DeviceVerificationEndpoint.valid(raw, secret, id, code, now) =>
             DeviceVerificationEndpoint.forged.asRight[OAuth2Error].pure[F]
           case Some(_) if DeviceVerificationEndpoint.approves(parameters) =>
             devices
@@ -142,12 +145,28 @@ object DeviceVerificationEndpoint {
 
   val anonymous: String = Head + "<p>sign in first</p>"
 
-  def token(secret: String, id: SessionId, code: UserCode): String =
-    MessageDigest
-      .getInstance("SHA-256")
-      .digest((secret + " " + id.value + " " + code.value).getBytes(StandardCharsets.UTF_8))
-      .map(byte => f"$byte%02x")
-      .mkString
+  val TokenLifetime: Duration = Duration.ofMinutes(10L)
+
+  private def mac(secret: String, id: SessionId, code: UserCode, expiresAt: Long): String = {
+    val fields = List(id.value, code.value, expiresAt.toString)
+    val message = fields.map(field => field.getBytes(StandardCharsets.UTF_8).length.toString + ":" + field).mkString
+    val hmac = Mac.getInstance("HmacSHA256")
+    hmac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
+    hmac.doFinal(message.getBytes(StandardCharsets.UTF_8)).map(byte => f"$byte%02x").mkString
+  }
+
+  def token(secret: String, id: SessionId, code: UserCode, expiresAt: Instant): String =
+    expiresAt.getEpochSecond.toString + "." + mac(secret, id, code, expiresAt.getEpochSecond)
+
+  def valid(raw: String, secret: String, id: SessionId, code: UserCode, now: Instant): Boolean =
+    raw.split("\\.", -1).toList match {
+      case stamp :: _ :: Nil =>
+        stamp.toLongOption.exists(expiresAt =>
+          now.getEpochSecond < expiresAt &&
+            same(raw, expiresAt.toString + "." + mac(secret, id, code, expiresAt))
+        )
+      case _ => false
+    }
 
   def same(left: String, right: String): Boolean =
     MessageDigest.isEqual(
