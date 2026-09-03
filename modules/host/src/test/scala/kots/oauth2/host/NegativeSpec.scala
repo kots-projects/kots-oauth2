@@ -188,7 +188,7 @@ class NegativeSpec extends CatsEffectSuite {
       Interpreter.routes[IO](
         List(
           Server.authorize(authorization),
-          Server.token(new TokenEndpoint[IO](authentication, service, Some(proofs))),
+          Server.token(new TokenEndpoint[IO](authentication, service, Some(proofs), Set("10.0.0.1"))),
           Server.introspection(new IntrospectionEndpoint[IO](authentication, tokens, grants))
         )
       ),
@@ -450,6 +450,9 @@ class NegativeSpec extends CatsEffectSuite {
             .toSeq
         )
         .covary[IO]
+    ).withAttribute(
+      Request.Keys.ConnectionInfo,
+      Request.Connection(com.comcast.ip4s.SocketAddress.fromStringIp("10.0.0.1:443").get, com.comcast.ip4s.SocketAddress.fromStringIp("10.0.0.1:443").get, secure = false)
     )
     def claimsOf(token: String) =
       kots.oauth2.jose.Jwt

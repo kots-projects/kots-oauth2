@@ -30,7 +30,8 @@ class ServerSpec extends FunSuite {
           basic: Option[String],
           parameters: Map[String, String],
           proof: Option[String],
-          certificate: Option[String]
+          certificate: Option[String],
+          source: Option[String]
       ) =
         Right(response)
     }
@@ -41,7 +42,8 @@ class ServerSpec extends FunSuite {
           basic: Option[String],
           parameters: Map[String, String],
           proof: Option[String],
-          certificate: Option[String]
+          certificate: Option[String],
+          source: Option[String]
       ) =
         Left(error)
     }
@@ -49,7 +51,7 @@ class ServerSpec extends FunSuite {
   private type Bound[F[_]] = ServerEndpoint[Any, F] {
     type SECURITY_INPUT = Unit
     type PRINCIPAL = Unit
-    type INPUT = (Option[String], Map[String, String])
+    type INPUT = (Option[String], Map[String, String], Option[String])
     type ERROR_OUTPUT = OAuth2Error
     type OUTPUT = Map[String, Json]
   }
@@ -57,14 +59,14 @@ class ServerSpec extends FunSuite {
   private type BoundToken[F[_]] = ServerEndpoint[Any, F] {
     type SECURITY_INPUT = Unit
     type PRINCIPAL = Unit
-    type INPUT = (Option[String], Map[String, String], Option[String], Option[String])
+    type INPUT = (Option[String], Map[String, String], Option[String], Option[String], Option[String])
     type ERROR_OUTPUT = OAuth2Error
     type OUTPUT = Map[String, Json]
   }
 
   private def run(
       logic: TokenLogic[Id],
-      input: (Option[String], Map[String, String], Option[String], Option[String])
+      input: (Option[String], Map[String, String], Option[String], Option[String], Option[String])
   ) =
     Server.token(logic).asInstanceOf[BoundToken[Id]].logic(IdentityMonad)(())(input)
 
@@ -108,11 +110,29 @@ class ServerSpec extends FunSuite {
     assertEquals(endpoint.method.map(_.method), Endpoints.token.method.map(_.method))
   }
 
+  test("the source address of the connection reaches the token logic") {
+    var seen: Option[String] = None
+    val capturing = new TokenLogic[Id] {
+      def apply(
+          basic: Option[String],
+          parameters: Map[String, String],
+          proof: Option[String],
+          certificate: Option[String],
+          source: Option[String]
+      ) = {
+        seen = source
+        Right(TokenResponse(accessToken, 1L, Scopes.empty, None))
+      }
+    }
+    run(capturing, (None, Map("grant_type" -> "code"), None, None, Some("203.0.113.9")))
+    assertEquals(seen, Some("203.0.113.9"))
+  }
+
   test("a answered token is rendered as the endpoint body") {
     val out =
       run(
         success(TokenResponse(accessToken, 3600L, scopes, None)),
-        (None, Map("grant_type" -> "code"), None, None)
+        (None, Map("grant_type" -> "code"), None, None, None)
       )
     assertEquals(
       out,
@@ -128,7 +148,7 @@ class ServerSpec extends FunSuite {
   }
 
   test("a refused token is carried through as the endpoint error") {
-    val out = run(failure(OAuth2Error.InvalidGrant()), (None, Map.empty[String, String], None, None))
+    val out = run(failure(OAuth2Error.InvalidGrant()), (None, Map.empty[String, String], None, None, None))
     assertEquals(out, Left(OAuth2Error.InvalidGrant()))
   }
 
@@ -139,13 +159,14 @@ class ServerSpec extends FunSuite {
           basic: Option[String],
           parameters: Map[String, String],
           proof: Option[String],
-          certificate: Option[String]
+          certificate: Option[String],
+          source: Option[String]
       ) = {
         seen = proof
         Right(TokenResponse(accessToken, 1L, Scopes.empty, None))
       }
     }
-    run(capturing, (None, Map("grant_type" -> "code"), Some("proof-1"), None))
+    run(capturing, (None, Map("grant_type" -> "code"), Some("proof-1"), None, None))
     assertEquals(seen, Some("proof-1"))
   }
 
@@ -156,13 +177,14 @@ class ServerSpec extends FunSuite {
           basic: Option[String],
           parameters: Map[String, String],
           proof: Option[String],
-          certificate: Option[String]
+          certificate: Option[String],
+          source: Option[String]
       ) = {
         seen = certificate
         Right(TokenResponse(accessToken, 1L, Scopes.empty, None))
       }
     }
-    run(capturing, (None, Map("grant_type" -> "code"), None, Some("pem")))
+    run(capturing, (None, Map("grant_type" -> "code"), None, Some("pem"), None))
     assertEquals(seen, Some("pem"))
   }
 
@@ -176,11 +198,11 @@ class ServerSpec extends FunSuite {
   test("an introspection answer is rendered as the endpoint body") {
     val response = IntrospectionResponse.inactive
     val logic = new IntrospectionLogic[Id] {
-      def apply(basic: Option[String], parameters: Map[String, String]) = Right(response)
+      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) = Right(response)
     }
     val bound = Server.introspection(logic).asInstanceOf[Bound[Id]]
     assertEquals(
-      bound.logic(IdentityMonad)(())((None, Map("token" -> "at-1"))),
+      bound.logic(IdentityMonad)(())((None, Map("token" -> "at-1"), None)),
       Right(IntrospectionDocument.render(response))
     )
     assertEquals(
@@ -257,11 +279,11 @@ class ServerSpec extends FunSuite {
       5L
     )
     val logic = new DeviceAuthorizationLogic[Id] {
-      def apply(basic: Option[String], parameters: Map[String, String]) = Right(response)
+      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) = Right(response)
     }
     val bound = Server.deviceAuthorization(logic).asInstanceOf[Bound[Id]]
     assertEquals(
-      bound.logic(IdentityMonad)(())((None, Map.empty[String, String])),
+      bound.logic(IdentityMonad)(())((None, Map.empty[String, String], None)),
       Right(DeviceAuthorizationResponse.render(response))
     )
     assertEquals(
@@ -308,11 +330,11 @@ class ServerSpec extends FunSuite {
 
   test("a refused introspection is carried through as the endpoint error") {
     val logic = new IntrospectionLogic[Id] {
-      def apply(basic: Option[String], parameters: Map[String, String]) = Left(OAuth2Error.InvalidClient())
+      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) = Left(OAuth2Error.InvalidClient())
     }
     val bound = Server.introspection(logic).asInstanceOf[Bound[Id]]
     assertEquals(
-      bound.logic(IdentityMonad)(())((None, Map.empty[String, String])),
+      bound.logic(IdentityMonad)(())((None, Map.empty[String, String], None)),
       Left(OAuth2Error.InvalidClient())
     )
   }

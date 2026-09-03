@@ -18,16 +18,18 @@ import kots.oauth2.store.IssuedToken
 final class TokenEndpoint[F[_]: Monad](
     authentication: ClientAuthentication[F],
     tokens: TokenService[F],
-    dpop: Option[TokenEndpoint.Proofs[F]] = None
+    dpop: Option[TokenEndpoint.Proofs[F]] = None,
+    proxies: Set[String] = Set.empty
 ) extends TokenLogic[F] {
 
   def apply(
       basic: Option[String],
       parameters: Map[String, String],
       proof: Option[String] = None,
-      certificate: Option[String] = None
+      certificate: Option[String] = None,
+      source: Option[String] = None
   ): F[Either[OAuth2Error, TokenResponse]] =
-    certified(certificate) match {
+    certified(certificate, source) match {
       case Left(error)      => error.asLeft[TokenResponse].pure[F]
       case Right(presented) =>
         (dpop, proof) match {
@@ -41,11 +43,13 @@ final class TokenEndpoint[F[_]: Monad](
     }
 
   private def certified(
-      certificate: Option[String]
+      certificate: Option[String],
+      source: Option[String]
   ): Either[OAuth2Error, Option[kots.oauth2.core.ClientCertificate]] =
     certificate match {
-      case None      => Right(None)
-      case Some(raw) =>
+      case None                                         => Right(None)
+      case Some(_) if !source.exists(proxies.contains) => Left(OAuth2Error.InvalidClient(): OAuth2Error)
+      case Some(raw)                                    =>
         Certificates.parse(raw) match {
           case Left(_)       => Left(OAuth2Error.InvalidClient(): OAuth2Error)
           case Right(parsed) => Right(Some(parsed))

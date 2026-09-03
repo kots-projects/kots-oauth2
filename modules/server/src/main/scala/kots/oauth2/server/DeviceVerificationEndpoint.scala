@@ -37,7 +37,8 @@ final class DeviceVerificationEndpoint[F[_]: Monad](
 
   def decide(
       session: Option[String],
-      parameters: Map[String, String]
+      parameters: Map[String, String],
+      source: Option[String]
   ): F[Either[OAuth2Error, String]] =
     signedIn(session).flatMap {
       case None                => DeviceVerificationEndpoint.anonymous.asRight[OAuth2Error].pure[F]

@@ -14,12 +14,14 @@ final class InMemoryRateLimiter[F[_]: Monad] private (
     state: Ref[F, Map[String, InMemoryRateLimiter.Window]],
     clock: Clock[F],
     limit: Int,
-    windowSeconds: Long
+    windowSeconds: Long,
+    sweepAt: Int
 ) extends RateLimiter[F] {
 
   def acquire(key: String): F[Option[Long]] =
     clock.instant.flatMap { now =>
-      state.modify { windows =>
+      state.modify { held =>
+        val windows = if (held.size >= sweepAt) held.filter { case (_, window) => now.isBefore(window.resetAt) } else held
         windows.get(key).filter(window => now.isBefore(window.resetAt)) match {
           case None =>
             val opened = InMemoryRateLimiter.Window(now.plusSeconds(windowSeconds), 1)
@@ -32,6 +34,8 @@ final class InMemoryRateLimiter[F[_]: Monad] private (
         }
       }
     }
+
+  def size: F[Int] = state.get.map(_.size)
 }
 
 object InMemoryRateLimiter {
@@ -41,9 +45,10 @@ object InMemoryRateLimiter {
   def create[F[_]: cats.effect.Sync](
       clock: Clock[F],
       limit: Int,
-      windowSeconds: Long
+      windowSeconds: Long,
+      sweepAt: Int = 1024
   ): F[InMemoryRateLimiter[F]] =
     Ref
       .of[F, Map[String, Window]](Map.empty)
-      .map(state => new InMemoryRateLimiter(state, clock, limit, windowSeconds))
+      .map(state => new InMemoryRateLimiter(state, clock, limit, windowSeconds, sweepAt))
 }
