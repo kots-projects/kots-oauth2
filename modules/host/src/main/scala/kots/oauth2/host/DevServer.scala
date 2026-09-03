@@ -21,6 +21,8 @@ object DevServer extends IOApp.Simple {
 
   val SignInVariable: String = "OAUTH2_SIGN_IN"
 
+  val TrustedProxiesVariable: String = "OAUTH2_TRUSTED_PROXIES"
+
   def run: IO[Unit] = serve(DefaultPort)
 
   def serve(port: Int): IO[Unit] =
@@ -32,10 +34,13 @@ object DevServer extends IOApp.Simple {
             case (Left(raw), _) => IO.raiseError(new IllegalStateException(s"not an issuer: $raw"))
             case (_, Left(raw)) => IO.raiseError(new IllegalStateException(s"not an address: $raw"))
             case (Right(value), Right(where)) =>
-              assertionIssuers.use(issuers => Development.server[IO](bound, issuers, value, where).useForever)
+              assertionIssuers.use(issuers => Development.server[IO](bound, issuers, value, where, proxies(sys.env.get(TrustedProxiesVariable))).useForever)
           }
         }
       )
+
+  def proxies(configured: Option[String]): Set[String] =
+    configured.map(_.split(',').toList.map(_.trim).filter(_.nonEmpty).toSet).getOrElse(Set.empty)
 
   def signIn(configured: Option[String]): Either[String, Option[EndpointUri]] =
     configured.map(_.trim).filter(_.nonEmpty) match {

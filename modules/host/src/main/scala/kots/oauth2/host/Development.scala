@@ -118,7 +118,8 @@ object Development {
   def assembled[F[_]: Async](
       issuers: Option[AssertionIssuers[F]] = None,
       served: String = SeedIssuer,
-      signIn: Option[EndpointUri] = None
+      signIn: Option[EndpointUri] = None,
+      proxies: Set[String] = Set.empty
   ): F[(HttpRoutes[F], List[F[Int]])] = {
     val clock = systemClock[F]
     def unsafe[A](parsed: Either[ParseFailure, A]): A =
@@ -228,7 +229,7 @@ object Development {
           Server.registrationRead(registration),
           Server.registrationUpdate(registration),
           Server.registrationDelete(registration),
-          Server.token(Throttle.token(limiter, new TokenEndpoint[F](authentication, service))),
+          Server.token(Throttle.token(limiter, new TokenEndpoint[F](authentication, service, None, proxies))),
           Server.revocation(new RevocationEndpoint[F](authentication, tokens, grants, Some(audit))),
           Server.introspection(
             Throttle.introspection(
@@ -283,10 +284,11 @@ object Development {
       port: Port,
       issuers: Option[AssertionIssuers[F]] = None,
       served: String = SeedIssuer,
-      signIn: Option[EndpointUri] = None
+      signIn: Option[EndpointUri] = None,
+      proxies: Set[String] = Set.empty
   ): Resource[F, org.http4s.server.Server] =
     Resource
-      .eval(assembled[F](issuers, served, signIn))
+      .eval(assembled[F](issuers, served, signIn, proxies))
       .flatMap { case (bound, sweeps) =>
         Resource.eval(InMemoryMetrics.create[F]).flatMap { metrics =>
           Resource.eval(secureEntropy[F]).flatMap { entropy =>

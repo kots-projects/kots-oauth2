@@ -18,4 +18,9 @@ class DevServerSpec extends CatsEffectSuite {
   test("the default port is the conventional development port") {
     assertEquals(DevServer.DefaultPort, 8080)
   }
+
+  test("trusted proxies are read as a comma separated list and none by default") {
+    assertEquals(DevServer.proxies(None), Set.empty[String])
+    assertEquals(DevServer.proxies(Some(" 10.0.0.1, 10.0.0.2 ,")), Set("10.0.0.1", "10.0.0.2"))
+  }
 }

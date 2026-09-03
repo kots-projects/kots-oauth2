@@ -18,7 +18,8 @@ trait VerificationLogic[F[_]] {
 
   def decide(
       session: Option[String],
-      parameters: Map[String, String]
+      parameters: Map[String, String],
+      source: Option[String] = None
   ): F[Either[OAuth2Error, String]]
 }
 
@@ -34,7 +35,8 @@ trait TokenLogic[F[_]] {
       basic: Option[String],
       parameters: Map[String, String],
       proof: Option[String] = None,
-      certificate: Option[String] = None
+      certificate: Option[String] = None,
+      source: Option[String] = None
   ): F[Either[OAuth2Error, TokenResponse]]
 }
 
@@ -48,14 +50,16 @@ trait RevocationLogic[F[_]] {
 trait IntrospectionLogic[F[_]] {
   def apply(
       basic: Option[String],
-      parameters: Map[String, String]
+      parameters: Map[String, String],
+      source: Option[String] = None
   ): F[Either[OAuth2Error, IntrospectionResponse]]
 }
 
 trait DeviceAuthorizationLogic[F[_]] {
   def apply(
       basic: Option[String],
-      parameters: Map[String, String]
+      parameters: Map[String, String],
+      source: Option[String] = None
   ): F[Either[OAuth2Error, DeviceAuthorizationResponse]]
 }
 
@@ -107,9 +111,9 @@ object Server {
     )
 
   def verificationDecision[F[_]](logic: VerificationLogic[F]): ServerEndpoint[Any, F] =
-    ServerEndpoint.public[(Option[String], Map[String, String]), OAuth2Error, String, Any, F](
+    ServerEndpoint.public[(Option[String], Map[String, String], Option[String]), OAuth2Error, String, Any, F](
       Endpoints.verificationDecision,
-      _ => input => logic.decide(input._1, input._2)
+      _ => input => logic.decide(input._1, input._2, input._3)
     )
 
   def par[F[_]: Functor](logic: ParLogic[F]): ServerEndpoint[Any, F] =
@@ -145,12 +149,12 @@ object Server {
 
   def token[F[_]: Functor](logic: TokenLogic[F]): ServerEndpoint[Any, F] =
     ServerEndpoint
-      .public[(Option[String], Map[String, String], Option[String], Option[String]), OAuth2Error, Map[
+      .public[(Option[String], Map[String, String], Option[String], Option[String], Option[String]), OAuth2Error, Map[
         String,
         Json
       ], Any, F](
         Endpoints.token,
-        _ => input => logic(input._1, input._2, input._3, input._4).map(_.map(TokenResponse.render))
+        _ => input => logic(input._1, input._2, input._3, input._4, input._5).map(_.map(TokenResponse.render))
       )
 
   def revocation[F[_]](logic: RevocationLogic[F]): ServerEndpoint[Any, F] =
@@ -160,15 +164,15 @@ object Server {
     )
 
   def introspection[F[_]: Functor](logic: IntrospectionLogic[F]): ServerEndpoint[Any, F] =
-    ServerEndpoint.public[(Option[String], Map[String, String]), OAuth2Error, Map[String, Json], Any, F](
+    ServerEndpoint.public[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any, F](
       Endpoints.introspection,
-      _ => input => logic(input._1, input._2).map(_.map(IntrospectionDocument.render))
+      _ => input => logic(input._1, input._2, input._3).map(_.map(IntrospectionDocument.render))
     )
 
   def deviceAuthorization[F[_]: Functor](logic: DeviceAuthorizationLogic[F]): ServerEndpoint[Any, F] =
-    ServerEndpoint.public[(Option[String], Map[String, String]), OAuth2Error, Map[String, Json], Any, F](
+    ServerEndpoint.public[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any, F](
       Endpoints.deviceAuthorization,
-      _ => input => logic(input._1, input._2).map(_.map(DeviceAuthorizationResponse.render))
+      _ => input => logic(input._1, input._2, input._3).map(_.map(DeviceAuthorizationResponse.render))
     )
 
   def metadata[F[_]: Applicative](document: AuthorizationServerMetadata): ServerEndpoint[Any, F] =

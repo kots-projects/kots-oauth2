@@ -16,7 +16,8 @@ final class DeviceAuthorizationEndpoint[F[_]: Monad](
 
   def apply(
       basic: Option[String],
-      parameters: Map[String, String]
+      parameters: Map[String, String],
+      source: Option[String]
   ): F[Either[OAuth2Error, DeviceAuthorizationResponse]] =
     ClientAuthInput.from(basic, parameters).toEither match {
       case Left(failures) => failures.head.asLeft.pure[F]

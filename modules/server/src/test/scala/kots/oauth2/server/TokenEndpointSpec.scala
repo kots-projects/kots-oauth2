@@ -417,7 +417,9 @@ class TokenEndpointSpec extends CatsEffectSuite {
             kots.oauth2.jose.Fakes.signingKey
           )
         )
-      )
+      ),
+      None,
+      Set("10.0.0.1")
     )
   }
 
@@ -446,7 +448,8 @@ class TokenEndpointSpec extends CatsEffectSuite {
         None,
         Map("grant_type" -> "client_credentials", "client_id" -> mtlsId.value),
         None,
-        Some(forwarded)
+        Some(forwarded),
+        Some("10.0.0.1")
       )
     } yield assertEquals(
       mintedClaims(result).x5t.map(_.value),
@@ -462,5 +465,18 @@ class TokenEndpointSpec extends CatsEffectSuite {
         Map("grant_type" -> "client_credentials", "client_id" -> clientId.value)
       )
     } yield assertEquals(mintedClaims(result).x5t, None)
+  }
+
+  test("a forwarded certificate from a source that is no configured proxy is refused") {
+    val forwarded = java.net.URLEncoder.encode(kots.oauth2.jose.Fakes.ClientCertificatePem, "UTF-8")
+    val parameters = Map("grant_type" -> "client_credentials", "client_id" -> mtlsId.value)
+    for {
+      endpoint <- mtlsSetup
+      stranger <- endpoint(None, parameters, None, Some(forwarded), Some("203.0.113.9"))
+      unknown <- endpoint(None, parameters, None, Some(forwarded), None)
+    } yield {
+      assertEquals(code(stranger), Some("invalid_client"))
+      assertEquals(code(unknown), Some("invalid_client"))
+    }
   }
 }

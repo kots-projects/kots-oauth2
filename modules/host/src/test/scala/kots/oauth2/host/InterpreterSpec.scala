@@ -243,7 +243,9 @@ class InterpreterSpec extends CatsEffectSuite {
           Server.token(
             new TokenEndpoint[IO](
               authentication,
-              new TokenService[IO](codes, tokens, grants, devices, clock, entropy, LifetimePolicy.defaults)
+              new TokenService[IO](codes, tokens, grants, devices, clock, entropy, LifetimePolicy.defaults),
+              None,
+              Set("10.0.0.1")
             )
           ),
           Server.revocation(revocation),
@@ -1088,6 +1090,9 @@ class InterpreterSpec extends CatsEffectSuite {
             .toSeq
         )
         .covary[IO]
+    ).withAttribute(
+      Request.Keys.ConnectionInfo,
+      Request.Connection(com.comcast.ip4s.SocketAddress.fromStringIp("10.0.0.1:443").get, com.comcast.ip4s.SocketAddress.fromStringIp("10.0.0.1:443").get, secure = false)
     )
     for {
       served <- routes
