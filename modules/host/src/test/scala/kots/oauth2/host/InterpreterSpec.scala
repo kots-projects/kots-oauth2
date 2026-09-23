@@ -1092,7 +1092,11 @@ class InterpreterSpec extends CatsEffectSuite {
         .covary[IO]
     ).withAttribute(
       Request.Keys.ConnectionInfo,
-      Request.Connection(com.comcast.ip4s.SocketAddress.fromStringIp("10.0.0.1:443").get, com.comcast.ip4s.SocketAddress.fromStringIp("10.0.0.1:443").get, secure = false)
+      Request.Connection(
+        com.comcast.ip4s.SocketAddress.fromStringIp("10.0.0.1:443").get,
+        com.comcast.ip4s.SocketAddress.fromStringIp("10.0.0.1:443").get,
+        secure = false
+      )
     )
     for {
       served <- routes

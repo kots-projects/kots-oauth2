@@ -21,7 +21,8 @@ final class InMemoryRateLimiter[F[_]: Monad] private (
   def acquire(key: String): F[Option[Long]] =
     clock.instant.flatMap { now =>
       state.modify { held =>
-        val windows = if (held.size >= sweepAt) held.filter { case (_, window) => now.isBefore(window.resetAt) } else held
+        val windows =
+          if (held.size >= sweepAt) held.filter { case (_, window) => now.isBefore(window.resetAt) } else held
         windows.get(key).filter(window => now.isBefore(window.resetAt)) match {
           case None =>
             val opened = InMemoryRateLimiter.Window(now.plusSeconds(windowSeconds), 1)

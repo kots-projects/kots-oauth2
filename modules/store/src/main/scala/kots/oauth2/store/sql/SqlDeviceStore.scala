@@ -24,8 +24,7 @@ import kots.oauth2.store.sql.Sql._
 
 final class SqlDeviceStore[F[_]] private (database: Database[F], clock: Clock[F])(implicit
     F: MonadCancelThrow[F]
-)
-    extends DeviceStore[F] {
+) extends DeviceStore[F] {
 
   def save(record: DeviceRecord): F[Boolean] =
     clock.instant.flatMap(now =>

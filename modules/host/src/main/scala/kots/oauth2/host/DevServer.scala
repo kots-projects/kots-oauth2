@@ -34,7 +34,11 @@ object DevServer extends IOApp.Simple {
             case (Left(raw), _) => IO.raiseError(new IllegalStateException(s"not an issuer: $raw"))
             case (_, Left(raw)) => IO.raiseError(new IllegalStateException(s"not an address: $raw"))
             case (Right(value), Right(where)) =>
-              assertionIssuers.use(issuers => Development.server[IO](bound, issuers, value, where, proxies(sys.env.get(TrustedProxiesVariable))).useForever)
+              assertionIssuers.use(issuers =>
+                Development
+                  .server[IO](bound, issuers, value, where, proxies(sys.env.get(TrustedProxiesVariable)))
+                  .useForever
+              )
           }
         }
       )

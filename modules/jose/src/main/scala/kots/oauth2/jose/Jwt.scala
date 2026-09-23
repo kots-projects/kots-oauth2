@@ -113,7 +113,9 @@ object Jwt {
           confirmation(claims) ++
           (if (claims.scopes.value.isEmpty) Nil
            else
-             List("scope" -> Json.fromString(claims.scopes.value.map(_.value).toVector.sorted.mkString(" ")))) ++
+             List(
+               "scope" -> Json.fromString(claims.scopes.value.map(_.value).toVector.sorted.mkString(" "))
+             )) ++
           claims.extra.toList
       )
       .noSpaces

@@ -94,7 +94,9 @@ class IntrospectionGuardSpec extends CatsEffectSuite {
     }
   }
 
-  private val resource: kots.oauth2.core.Audience = unsafe(kots.oauth2.core.Audience.from("https://api.example"))
+  private val resource: kots.oauth2.core.Audience = unsafe(
+    kots.oauth2.core.Audience.from("https://api.example")
+  )
 
   private val key: kots.oauth2.core.KeyThumbprint =
     unsafe(kots.oauth2.core.KeyThumbprint.from("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"))
@@ -115,7 +117,10 @@ class IntrospectionGuardSpec extends CatsEffectSuite {
       asked <- seen
       foreign <- withAudience(Some(resource))(asked, meant).verify(Some("Bearer t"), Scopes.empty)
       unnamed <- withAudience(Some(resource))(asked, active).verify(Some("Bearer t"), Scopes.empty)
-      named <- withAudience(Some(resource))(asked, active.dropRight(1) + ""","aud":["https://api.example"]}""")
+      named <- withAudience(Some(resource))(
+        asked,
+        active.dropRight(1) + ""","aud":["https://api.example"]}"""
+      )
         .verify(Some("Bearer t"), Scopes.empty)
     } yield {
       assertEquals(foreign.left.toOption, Some(BearerGuard.invalid("meant for another audience")))

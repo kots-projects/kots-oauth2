@@ -8,7 +8,8 @@ import kots.oauth2.core.ClientId
 import kots.oauth2.store.ClientErasure
 
 /** Erases a client in one transaction of the database the stores share. */
-final class SqlClientErasure[F[_]: MonadCancelThrow] private (database: Database[F]) extends ClientErasure[F] {
+final class SqlClientErasure[F[_]: MonadCancelThrow] private (database: Database[F])
+    extends ClientErasure[F] {
 
   def erase(clientId: ClientId): F[Unit] = database.transaction.use { transaction =>
     ClientRows.revokeGrants(transaction, clientId) *>

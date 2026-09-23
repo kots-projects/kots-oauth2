@@ -63,17 +63,18 @@ final class DeviceAuthorizationService[F[_]: Monad](
                   )
                 )
                 .map(saved =>
-                  if (!saved) (OAuth2Error.TemporarilyUnavailable(): OAuth2Error).asLeft[DeviceAuthorizationResponse]
+                  if (!saved)
+                    (OAuth2Error.TemporarilyUnavailable(): OAuth2Error).asLeft[DeviceAuthorizationResponse]
                   else
-                  Right(
-                    DeviceAuthorizationResponse(
-                      deviceCode = deviceCode,
-                      userCode = userCode,
-                      verificationUri = verificationUri,
-                      expiresIn = lifetime.seconds,
-                      interval = DeviceAuthorizationService.Interval.seconds
-                    )
-                  ): Either[OAuth2Error, DeviceAuthorizationResponse]
+                    Right(
+                      DeviceAuthorizationResponse(
+                        deviceCode = deviceCode,
+                        userCode = userCode,
+                        verificationUri = verificationUri,
+                        expiresIn = lifetime.seconds,
+                        interval = DeviceAuthorizationService.Interval.seconds
+                      )
+                    ): Either[OAuth2Error, DeviceAuthorizationResponse]
                 )
             }
           )

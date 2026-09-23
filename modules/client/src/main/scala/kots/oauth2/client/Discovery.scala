@@ -107,7 +107,7 @@ final class Discovery[F[_]: Concurrent] private (
         value.asRight[ParseFailure].pure[F]
       case stale =>
         fetch.flatMap {
-          case Right(value) => cache.set(Some((now, value))).as(Right(value): Either[ParseFailure, A])
+          case Right(value)  => cache.set(Some((now, value))).as(Right(value): Either[ParseFailure, A])
           case Left(failure) =>
             stale.fold(failure.asLeft[A])(_._2.asRight[ParseFailure]).pure[F]
         }
@@ -126,7 +126,8 @@ final class Discovery[F[_]: Concurrent] private (
   private def body(location: String): F[Either[ParseFailure, String]] =
     transport.run(Request[F](uri = Uri.unsafeFromString(location))).use { response =>
       if (!response.status.isSuccess)
-        (Left(ParseFailure("Discovery", s"answered ${response.status.code}")): Either[ParseFailure, String]).pure[F]
+        (Left(ParseFailure("Discovery", s"answered ${response.status.code}")): Either[ParseFailure, String])
+          .pure[F]
       else
         response.body.take(maxBody.toLong + 1L).compile.to(Chunk).map { bytes =>
           if (bytes.size > maxBody) Left(ParseFailure("Discovery", "the document is too large"))

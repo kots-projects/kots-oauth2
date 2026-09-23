@@ -199,7 +199,9 @@ class IntrospectionEndpointSpec extends CatsEffectSuite {
     val certificate =
       unsafe(kots.oauth2.core.CertificateThumbprint.from("BemrEoEAcUobpCSYeBpZzeHt_OVDWYeWZSLeb4Y914o"))
     for {
-      pair <- setup(List(token("at-1", None, target = Some(target), key = Some(key), certificate = Some(certificate))))
+      pair <- setup(
+        List(token("at-1", None, target = Some(target), key = Some(key), certificate = Some(certificate)))
+      )
       (endpoint, _) = pair
       result <- introspect(endpoint, "at-1", Some("access_token"))
       body = kots.oauth2.http.IntrospectionDocument.render(result.toOption.get)

@@ -95,7 +95,8 @@ class ThrottleSpec extends CatsEffectSuite {
   private val entered: VerificationLogic[IO] = new VerificationLogic[IO] {
     def page(session: Option[String]) = IO.pure(Right("page"))
 
-    def decide(session: Option[String], parameters: Map[String, String], source: Option[String]) = IO.pure(Right("entry"))
+    def decide(session: Option[String], parameters: Map[String, String], source: Option[String]) =
+      IO.pure(Right("entry"))
   }
 
   private def sessions(known: (String, String)*): Login[IO] = new Login[IO] {

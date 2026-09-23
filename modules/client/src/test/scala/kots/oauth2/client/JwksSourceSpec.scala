@@ -85,7 +85,8 @@ class JwksSourceSpec extends CatsEffectSuite {
     for {
       down <- Ref.of[IO, Boolean](true)
       fetches <- Ref.of[IO, Int](0)
-      source <- JwksSource.url[IO](transport(down, fetches, "key-1"), location, clockOf(ticking), ttl, retries = 2)
+      source <- JwksSource
+        .url[IO](transport(down, fetches, "key-1"), location, clockOf(ticking), ttl, retries = 2)
       failed <- source.keys
       count <- fetches.get
     } yield {

@@ -256,7 +256,12 @@ class BearerGuardSpec extends CatsEffectSuite {
         .verify(bearer(claims()), Scopes.empty)
       narrow <- guard().verify(bearer(claims(scopes = "read")), unsafe(Scopes.parse("write")))
       split <- guard().verify(Some("Bearer a b"), Scopes.empty)
-      keyless <- new BearerGuard[IO](IO.pure(Left(ParseFailure("Discovery", "down"))), issuer, clockAt(Start), resource)
+      keyless <- new BearerGuard[IO](
+        IO.pure(Left(ParseFailure("Discovery", "down"))),
+        issuer,
+        clockAt(Start),
+        resource
+      )
         .verify(bearer(claims()), Scopes.empty)
     } yield {
       def described(refused: Either[BearerGuard.Challenge, JwtClaims]): Option[String] =
@@ -273,7 +278,13 @@ class BearerGuardSpec extends CatsEffectSuite {
   }
 
   test("a description carries no quote or backslash, so the challenge stays one header value") {
-    new BearerGuard[IO](IO.pure(Right(published)), issuer, clockAt(Start), resource, tokenTypes = Set("a\"b\\c"))
+    new BearerGuard[IO](
+      IO.pure(Right(published)),
+      issuer,
+      clockAt(Start),
+      resource,
+      tokenTypes = Set("a\"b\\c")
+    )
       .verify(bearer(claims()), Scopes.empty)
       .map { refused =>
         val header = refused.left.toOption.map(_.header).getOrElse("")

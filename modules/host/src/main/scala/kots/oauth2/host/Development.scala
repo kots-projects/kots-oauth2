@@ -198,12 +198,14 @@ object Development {
         Some(audit),
         issuers.map(TokenService.IdentityAssertions(issuer, _, replays, clock))
       )
-      registration = new RegistrationEndpoint[F](new RegistrationService[F](
+      registration = new RegistrationEndpoint[F](
+        new RegistrationService[F](
           clients,
           entropy,
           RegistrationPolicy.unbounded,
           ClientErasure.sequenced(clients, grants, tokens, codes, devices, consents)
-        ))
+        )
+      )
       verification = new DeviceVerificationEndpoint[F](devices, login, SeedFormSecret, clock)
     } yield assembledOf(
       List(codes.sweep, tokens.sweep, devices.sweep, pushed.sweep, replays.sweep),

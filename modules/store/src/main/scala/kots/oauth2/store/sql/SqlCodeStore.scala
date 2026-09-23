@@ -56,7 +56,8 @@ final class SqlCodeStore[F[_]: MonadCancelThrow] private (database: Database[F],
         .void
   }
 
-  def removeClient(clientId: ClientId): F[Unit] = database.transaction.use(ClientRows.removeCodes(_, clientId))
+  def removeClient(clientId: ClientId): F[Unit] =
+    database.transaction.use(ClientRows.removeCodes(_, clientId))
 
   def redeemed(code: AuthorizationCode): F[Option[GrantId]] = database.session.use { session =>
     session

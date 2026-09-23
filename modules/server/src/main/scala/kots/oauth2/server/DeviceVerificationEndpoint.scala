@@ -56,7 +56,7 @@ final class DeviceVerificationEndpoint[F[_]: Monad](
       parameters: Map[String, String]
   ): F[Either[OAuth2Error, String]] =
     (devices.pending(code), clock.instant).tupled.flatMap {
-      case (None, _)         => DeviceVerificationEndpoint.unknown.asRight[OAuth2Error].pure[F]
+      case (None, _)           => DeviceVerificationEndpoint.unknown.asRight[OAuth2Error].pure[F]
       case (Some(record), now) =>
         parameters.get(DeviceVerificationEndpoint.TokenParameter) match {
           case None =>
@@ -150,7 +150,8 @@ object DeviceVerificationEndpoint {
 
   private def mac(secret: String, id: SessionId, code: UserCode, expiresAt: Long): String = {
     val fields = List(id.value, code.value, expiresAt.toString)
-    val message = fields.map(field => field.getBytes(StandardCharsets.UTF_8).length.toString + ":" + field).mkString
+    val message =
+      fields.map(field => field.getBytes(StandardCharsets.UTF_8).length.toString + ":" + field).mkString
     val hmac = Mac.getInstance("HmacSHA256")
     hmac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
     hmac.doFinal(message.getBytes(StandardCharsets.UTF_8)).map(byte => f"$byte%02x").mkString

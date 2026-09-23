@@ -110,7 +110,8 @@ final class SqlTokenStore[F[_]] private (database: Database[F], clock: Clock[F])
 
   def revokeGrant(grantId: GrantId): F[Unit] = database.session.use(revokeGrantRows(_, grantId))
 
-  def removeClient(clientId: ClientId): F[Unit] = database.transaction.use(ClientRows.removeTokens(_, clientId))
+  def removeClient(clientId: ClientId): F[Unit] =
+    database.transaction.use(ClientRows.removeTokens(_, clientId))
 
   def sweep: F[Int] =
     clock.instant.flatMap { now =>

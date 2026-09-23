@@ -25,7 +25,10 @@ object Throttle {
       source: Option[String]
   ): List[String] =
     source.map(SourceKey + " " + _).toList :+
-      basic.flatMap(held => ClientCredentials.fromBasic(held).toOption).map(_.id.value).getOrElse(key(parameters))
+      basic
+        .flatMap(held => ClientCredentials.fromBasic(held).toOption)
+        .map(_.id.value)
+        .getOrElse(key(parameters))
 
   val SourceKey: String = "source"
 
@@ -75,7 +78,10 @@ object Throttle {
         login.subject(session.flatMap(raw => SessionId.from(raw).toOption)).flatMap {
           case None          => inner.decide(session, parameters, source)
           case Some(subject) =>
-            limited(limiter, source.map(VerificationKey + " " + SourceKey + " " + _).toList :+ entry(subject))(
+            limited(
+              limiter,
+              source.map(VerificationKey + " " + SourceKey + " " + _).toList :+ entry(subject)
+            )(
               inner.decide(session, parameters, source)
             )
         }

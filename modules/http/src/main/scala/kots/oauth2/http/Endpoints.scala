@@ -290,8 +290,12 @@ object Endpoints {
 
   val DeviceAuthorizationPath: String = "device_authorization"
 
-  lazy val deviceAuthorization
-      : PublicEndpoint[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any] =
+  lazy val deviceAuthorization: PublicEndpoint[
+    (Option[String], Map[String, String], Option[String]),
+    OAuth2Error,
+    Map[String, Json],
+    Any
+  ] =
     DeviceAuthorization.endpoint
 
   val ParPath: String = "par"
@@ -336,8 +340,12 @@ object Endpoints {
       .out(noStore(statusCode(StatusCode.NoContent)))
       .errorOut(errors)
 
-  lazy val introspection
-      : PublicEndpoint[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any] =
+  lazy val introspection: PublicEndpoint[
+    (Option[String], Map[String, String], Option[String]),
+    OAuth2Error,
+    Map[String, Json],
+    Any
+  ] =
     Introspection.endpoint
 
   val WellKnownPath: List[String] = List(".well-known", "oauth-authorization-server")
@@ -434,7 +442,10 @@ private[http] object DeviceAuthorization {
   implicit val formParameters: Codec[String, Map[String, String], XWwwFormUrlencoded] =
     Endpoints.strictForm(Endpoints.deviceAuthorizationParameters)
 
-  val endpoint: PublicEndpoint[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any] =
+  val endpoint: PublicEndpoint[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[
+    String,
+    Json
+  ], Any] =
     sttp.tapir.endpoint.post
       .in(Endpoints.DeviceAuthorizationPath)
       .in(Auth.basic)
@@ -449,7 +460,10 @@ private[http] object Introspection {
   implicit val formParameters: Codec[String, Map[String, String], XWwwFormUrlencoded] =
     Endpoints.strictForm(Endpoints.introspectionParameters)
 
-  val endpoint: PublicEndpoint[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any] =
+  val endpoint: PublicEndpoint[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[
+    String,
+    Json
+  ], Any] =
     sttp.tapir.endpoint.post
       .in(Endpoints.IntrospectionPath)
       .in(Auth.basic)

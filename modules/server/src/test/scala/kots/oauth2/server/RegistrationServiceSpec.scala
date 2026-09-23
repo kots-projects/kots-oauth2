@@ -54,7 +54,9 @@ class RegistrationServiceSpec extends CatsEffectSuite {
   private def stack(
       entropy: Entropy[IO],
       policy: RegistrationPolicy
-  ): IO[(RegistrationService[IO], InMemoryClientStore[IO], InMemoryGrantStore[IO], InMemoryTokenStore[IO])] = {
+  ): IO[
+    (RegistrationService[IO], InMemoryClientStore[IO], InMemoryGrantStore[IO], InMemoryTokenStore[IO])
+  ] = {
     val clock = new Clock[IO] {
       def instant: IO[Instant] = IO.pure(Instant.parse("2025-01-01T00:00:00Z"))
     }
@@ -76,7 +78,8 @@ class RegistrationServiceSpec extends CatsEffectSuite {
   )
 
   test("a registration beyond the scope ceiling is refused on register and on update") {
-    val wide = registration(ClientAuthMethod.ClientSecretBasic).copy(scopes = unsafe(Scopes.parse("read admin")))
+    val wide =
+      registration(ClientAuthMethod.ClientSecretBasic).copy(scopes = unsafe(Scopes.parse("read admin")))
     for {
       pair <- bounded(ceiling)
       (service, clients) = pair
@@ -326,7 +329,9 @@ class RegistrationServiceSpec extends CatsEffectSuite {
       (service, _, grants, tokens) = built
       minted <- service.register(registration(ClientAuthMethod.ClientSecretBasic))
       response = minted.toOption.get
-      _ <- grants.save(Grant(grantId, response.clientId, subject, scopes, AuthorizationDetails.empty, revoked = false))
+      _ <- grants.save(
+        Grant(grantId, response.clientId, subject, scopes, AuthorizationDetails.empty, revoked = false)
+      )
       now = Instant.parse("2025-01-01T00:00:00Z")
       _ <- tokens.save(
         TokenRecord(
