@@ -4,6 +4,7 @@ import cats.syntax.all._
 import cats.effect.Concurrent
 
 import kots.oauth2.core.AccessToken
+import kots.oauth2.core.Audience
 import kots.oauth2.core.AuthorizationCode
 import kots.oauth2.core.ClientId
 import kots.oauth2.core.ClientSecret
@@ -34,12 +35,14 @@ final class TokenClient[F[_]: Concurrent](
       clientId: ClientId,
       secret: ClientSecret,
       scope: Option[Scopes],
-      resource: Option[ResourceIndicator] = None
+      resource: Option[ResourceIndicator] = None,
+      audience: Option[Audience] = None
   ): F[Either[OAuth2Error, TokenClient.Grant]] =
     request(
       Map("grant_type" -> "client_credentials", "client_id" -> clientId.value) ++
         scope.map(value => "scope" -> kots.oauth2.core.Wire[Scopes].encode(value)) ++
-        resource.map(value => "resource" -> value.value),
+        resource.map(value => "resource" -> value.value) ++
+        audience.map(value => "audience" -> value.value),
       Some(BasicCredentials(clientId.value, secret.value))
     )
 
