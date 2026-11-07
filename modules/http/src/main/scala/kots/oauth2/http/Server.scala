@@ -149,10 +149,16 @@ object Server {
 
   def token[F[_]: Functor](logic: TokenLogic[F]): ServerEndpoint[Any, F] =
     ServerEndpoint
-      .public[(Option[String], Map[String, String], Option[String], Option[String], Option[String]), OAuth2Error, Map[
-        String,
-        Json
-      ], Any, F](
+      .public[
+        (Option[String], Map[String, String], Option[String], Option[String], Option[String]),
+        OAuth2Error,
+        Map[
+          String,
+          Json
+        ],
+        Any,
+        F
+      ](
         Endpoints.token,
         _ => input => logic(input._1, input._2, input._3, input._4, input._5).map(_.map(TokenResponse.render))
       )
@@ -164,16 +170,18 @@ object Server {
     )
 
   def introspection[F[_]: Functor](logic: IntrospectionLogic[F]): ServerEndpoint[Any, F] =
-    ServerEndpoint.public[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any, F](
-      Endpoints.introspection,
-      _ => input => logic(input._1, input._2, input._3).map(_.map(IntrospectionDocument.render))
-    )
+    ServerEndpoint
+      .public[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any, F](
+        Endpoints.introspection,
+        _ => input => logic(input._1, input._2, input._3).map(_.map(IntrospectionDocument.render))
+      )
 
   def deviceAuthorization[F[_]: Functor](logic: DeviceAuthorizationLogic[F]): ServerEndpoint[Any, F] =
-    ServerEndpoint.public[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any, F](
-      Endpoints.deviceAuthorization,
-      _ => input => logic(input._1, input._2, input._3).map(_.map(DeviceAuthorizationResponse.render))
-    )
+    ServerEndpoint
+      .public[(Option[String], Map[String, String], Option[String]), OAuth2Error, Map[String, Json], Any, F](
+        Endpoints.deviceAuthorization,
+        _ => input => logic(input._1, input._2, input._3).map(_.map(DeviceAuthorizationResponse.render))
+      )
 
   def metadata[F[_]: Applicative](document: AuthorizationServerMetadata): ServerEndpoint[Any, F] =
     ServerEndpoint.public[Unit, OAuth2Error, Map[String, Json], Any, F](

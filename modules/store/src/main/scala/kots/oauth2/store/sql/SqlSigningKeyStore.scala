@@ -64,7 +64,9 @@ final class SqlSigningKeyStore[F[_]: MonadCancelThrow] private (
   def sweep: F[Int] =
     clock.instant.flatMap { now =>
       database.session.use(
-        _.execute(sql"DELETE FROM signing_keys WHERE retired_until IS NOT NULL AND retired_until <= ${moment(now)}")
+        _.execute(
+          sql"DELETE FROM signing_keys WHERE retired_until IS NOT NULL AND retired_until <= ${moment(now)}"
+        )
           .map(_.toInt)
       )
     }
@@ -91,7 +93,10 @@ final class SqlSigningKeyStore[F[_]: MonadCancelThrow] private (
       )
     } yield ()
 
-  private def rows(session: Session[F], suffix: kots.data.Fragment): F[List[(String, String, String, String)]] =
+  private def rows(
+      session: Session[F],
+      suffix: kots.data.Fragment
+  ): F[List[(String, String, String, String)]] =
     session.query(sql"SELECT kid, alg, params, private_key FROM signing_keys $suffix")(SqlSigningKeyStore.Row)
 
   private def opened(row: (String, String, String, String)): F[SigningPair] = {

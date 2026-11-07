@@ -103,7 +103,9 @@ abstract class ClientErasureContract extends CatsEffectSuite {
       _ <- stores.clients.save(
         Client(seed.client, Set.empty, scopes, ClientAuthMethod.None, None)
       )
-      _ <- stores.grants.save(Grant(seed.grant, seed.client, subject, scopes, AuthorizationDetails.empty, revoked = false))
+      _ <- stores.grants.save(
+        Grant(seed.grant, seed.client, subject, scopes, AuthorizationDetails.empty, revoked = false)
+      )
       _ <- stores.tokens.save(token(seed, unsafe(AccessToken.from(s"at-first-$tag")), seed.retired))
       _ <- stores.tokens.retire(seed.retired, seed.grant)
       _ <- stores.tokens.save(token(seed, seed.access, live))

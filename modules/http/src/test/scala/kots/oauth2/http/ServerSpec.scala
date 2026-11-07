@@ -198,7 +198,8 @@ class ServerSpec extends FunSuite {
   test("an introspection answer is rendered as the endpoint body") {
     val response = IntrospectionResponse.inactive
     val logic = new IntrospectionLogic[Id] {
-      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) = Right(response)
+      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) =
+        Right(response)
     }
     val bound = Server.introspection(logic).asInstanceOf[Bound[Id]]
     assertEquals(
@@ -279,7 +280,8 @@ class ServerSpec extends FunSuite {
       5L
     )
     val logic = new DeviceAuthorizationLogic[Id] {
-      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) = Right(response)
+      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) =
+        Right(response)
     }
     val bound = Server.deviceAuthorization(logic).asInstanceOf[Bound[Id]]
     assertEquals(
@@ -330,7 +332,8 @@ class ServerSpec extends FunSuite {
 
   test("a refused introspection is carried through as the endpoint error") {
     val logic = new IntrospectionLogic[Id] {
-      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) = Left(OAuth2Error.InvalidClient())
+      def apply(basic: Option[String], parameters: Map[String, String], source: Option[String]) =
+        Left(OAuth2Error.InvalidClient())
     }
     val bound = Server.introspection(logic).asInstanceOf[Bound[Id]]
     assertEquals(

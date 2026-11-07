@@ -61,7 +61,9 @@ final class InMemoryTokenStore[F[_]: Monad] private (
         val (owned, others) = tokens.partition { case (_, record) => record.clientId == clientId }
         (others, owned.values.map(_.grantId).toSet)
       }
-      .flatMap(grantIds => retired.update(_.filterNot { case (_, entry) => grantIds.contains(entry.grantId) }))
+      .flatMap(grantIds =>
+        retired.update(_.filterNot { case (_, entry) => grantIds.contains(entry.grantId) })
+      )
 
   def retire(refreshToken: RefreshToken, grantId: GrantId): F[Boolean] =
     state

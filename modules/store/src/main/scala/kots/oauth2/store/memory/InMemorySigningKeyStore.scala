@@ -28,7 +28,9 @@ final class InMemorySigningKeyStore[F[_]: Monad] private (
     state.get.map(_.reverse.collectFirst { case Entry(pair, None) => pair.signing })
 
   def retire(kid: KeyId, until: Instant): F[Unit] =
-    state.update(_.map(entry => if (entry.pair.signing.kid == kid) entry.copy(until = Some(until)) else entry))
+    state.update(
+      _.map(entry => if (entry.pair.signing.kid == kid) entry.copy(until = Some(until)) else entry)
+    )
 
   def rotate(next: SigningPair, until: Instant): F[Option[KeyId]] =
     state.modify { entries =>
@@ -37,7 +39,10 @@ final class InMemorySigningKeyStore[F[_]: Monad] private (
         if (entry.until.isEmpty && previous.contains(entry.pair.signing.kid)) entry.copy(until = Some(until))
         else entry
       )
-      (retired.filterNot(_.pair.signing.kid == next.signing.kid) :+ Entry(next, None), previous.filterNot(_ == next.signing.kid))
+      (
+        retired.filterNot(_.pair.signing.kid == next.signing.kid) :+ Entry(next, None),
+        previous.filterNot(_ == next.signing.kid)
+      )
     }
 
   def jwks: F[Jwks] =

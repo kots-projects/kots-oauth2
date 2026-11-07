@@ -47,9 +47,9 @@ final class TokenEndpoint[F[_]: Monad](
       source: Option[String]
   ): Either[OAuth2Error, Option[kots.oauth2.core.ClientCertificate]] =
     certificate match {
-      case None                                         => Right(None)
+      case None                                        => Right(None)
       case Some(_) if !source.exists(proxies.contains) => Left(OAuth2Error.InvalidClient(): OAuth2Error)
-      case Some(raw)                                    =>
+      case Some(raw)                                   =>
         Certificates.parse(raw) match {
           case Left(_)       => Left(OAuth2Error.InvalidClient(): OAuth2Error)
           case Right(parsed) => Right(Some(parsed))

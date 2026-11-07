@@ -59,7 +59,10 @@ class JwtSpec extends FunSuite {
 
   test("a consumer claim round trips through issue and verify") {
     val extended = claims.copy(extra =
-      Map("tenant" -> io.circe.Json.fromString("acme"), "roles" -> io.circe.Json.arr(io.circe.Json.fromString("a")))
+      Map(
+        "tenant" -> io.circe.Json.fromString("acme"),
+        "roles" -> io.circe.Json.arr(io.circe.Json.fromString("a"))
+      )
     )
     val compact = Jwt.issue(Fakes.signingKey, extended).toOption.get
     assertEquals(Jwt.claims(compact, published, Start), Right(extended))

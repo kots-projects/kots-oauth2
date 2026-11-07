@@ -29,7 +29,8 @@ final class RegistrationService[F[_]: Monad](
       registration: ClientRegistration,
       initial: Option[String] = None
   ): F[Either[OAuth2Error, ClientRegistrationResponse]] =
-    if (!policy.opens(initial)) (RegistrationService.rejected: OAuth2Error).asLeft[ClientRegistrationResponse].pure[F]
+    if (!policy.opens(initial))
+      (RegistrationService.rejected: OAuth2Error).asLeft[ClientRegistrationResponse].pure[F]
     else
       policy.admits(registration).fold(_.asLeft[ClientRegistrationResponse].pure[F], _ => mint(registration))
 
