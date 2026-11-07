@@ -67,6 +67,21 @@ class TokenClientSpec extends CatsEffectSuite {
     }
   }
 
+  test("a client credentials request names the audience it asks for") {
+    for {
+      seen <- Ref.of[IO, Option[(Map[String, String], Option[String])]](None)
+      tokens = new TokenClient[IO](transport(seen, ok(grantBody)), endpoint)
+      demanded = kots.oauth2.core.Audience.from("https://api.example").toOption.get
+      _ <- tokens.clientCredentials(clientId, secret, None, audience = Some(demanded))
+      named <- seen.get
+      _ <- tokens.clientCredentials(clientId, secret, None)
+      bare <- seen.get
+    } yield {
+      assertEquals(named.get._1.get("audience"), Some("https://api.example"))
+      assertEquals(bare.get._1.get("audience"), None)
+    }
+  }
+
   test("a code exchange carries the code, verifier and redirect uri") {
     for {
       seen <- Ref.of[IO, Option[(Map[String, String], Option[String])]](None)
