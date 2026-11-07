@@ -51,10 +51,13 @@ class KeycloakSpec extends CatsEffectSuite {
         (access.getOrElse(sys.error("no admin token")), refresh.getOrElse(sys.error("no admin refresh")))
       }
 
-  private val registration: String =
+  private def registration: String =
     """{"clientId":"example-client","secret":"example-secret","serviceAccountsEnabled":true,""" +
       """"publicClient":false,"protocol":"openid-connect",""" +
-      """"attributes":{"access.token.header.type.rfc9068":"true"}}"""
+      """"attributes":{"access.token.header.type.rfc9068":"true"},""" +
+      """"protocolMappers":[{"name":"issuer-audience","protocol":"openid-connect",""" +
+      """"protocolMapper":"oidc-audience-mapper","config":{""" +
+      s""""included.custom.audience":"$base/realms/master","access.token.claim":"true"}}]}"""
 
   test("a grant is obtained from the second independent provider through discovery") {
     assume(Containers.enabled, "the container runtime is not available or e2e is not enabled")

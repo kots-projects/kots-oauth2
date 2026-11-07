@@ -28,7 +28,8 @@ class HydraSpec extends CatsEffectSuite {
 
   private val registration: String =
     """{"client_id":"example-client","client_secret":"example-secret",""" +
-      """"grant_types":["client_credentials"],"token_endpoint_auth_method":"client_secret_basic"}"""
+      """"grant_types":["client_credentials"],"token_endpoint_auth_method":"client_secret_basic",""" +
+      s""""audience":["http://localhost:$PublicPort"]}"""
 
   test("a grant is obtained from the first independent provider through discovery") {
     assume(Containers.enabled, "the container runtime is not available or e2e is not enabled")
@@ -76,7 +77,8 @@ class HydraSpec extends CatsEffectSuite {
               document.tokenEndpoint,
               unsafe(ClientId.from("example-client")),
               unsafe(ClientSecret.from("example-secret")),
-              None
+              None,
+              Some(unsafe(kots.oauth2.core.Audience.from(document.issuer)))
             )
             published <- example.keys(document.jwksUri.get).map(_.toOption.get)
             guard = new kots.oauth2.client.BearerGuard[IO](

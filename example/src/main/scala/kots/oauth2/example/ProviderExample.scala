@@ -48,9 +48,15 @@ final class ProviderExample[F[_]: Concurrent](transport: Client[F]) {
       tokenEndpoint: EndpointUri,
       clientId: ClientId,
       secret: ClientSecret,
-      scope: Option[Scopes]
+      scope: Option[Scopes],
+      audience: Option[kots.oauth2.core.Audience] = None
   ): F[Either[OAuth2Error, TokenClient.Grant]] =
-    new TokenClient[F](transport, tokenEndpoint).clientCredentials(clientId, secret, scope)
+    new TokenClient[F](transport, tokenEndpoint).clientCredentials(
+      clientId,
+      secret,
+      scope,
+      audience = audience
+    )
 
   def grantFromDiscovery(
       configuration: String,
