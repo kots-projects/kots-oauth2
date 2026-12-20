@@ -6,12 +6,13 @@ val Tapir = "1.11.50"
 val Circe = "0.14.16"
 val Http4s = "0.23.30"
 val Data = "0.1.0"
-val Secrets = "0.1.0-SNAPSHOT"
+val Secrets = "0.1.0"
 
 ThisBuild / organization := "io.github.kots-projects.oauth2"
 ThisBuild / publishTo := Some(Registry.publishing("kots-oauth2"))
 ThisBuild / credentials ++= Registry.credentials
 ThisBuild / resolvers += Registry.resolver("kots-data")
+ThisBuild / resolvers += Registry.resolver("kots-secrets")
 ThisBuild / version := "0.3.1-SNAPSHOT"
 ThisBuild / versionScheme := Some("early-semver")
 ThisBuild / licenses := List("LGPL-3.0-or-later" -> url("https://www.gnu.org/licenses/lgpl-3.0.html"))
