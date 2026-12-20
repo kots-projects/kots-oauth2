@@ -17,6 +17,7 @@ import kots.oauth2.core.CodeChallengeMethod
 import kots.oauth2.core.CodeVerifier
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.OAuth2Error
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.Pkce
@@ -115,7 +116,7 @@ class TokenEndpointSpec extends CatsEffectSuite {
       registry <- InMemoryClientStore.create[IO](clients)
     } yield new TokenEndpoint[IO](
       new RegisteredClientAuthentication[IO](registry),
-      new TokenService[IO](codes, tokens, grants, devices, clock, entropy, LifetimePolicy.defaults)
+      new TokenService[IO](codes, tokens, grants, devices, clock, entropy, Lifetimes(LifetimePolicy.defaults))
     )
   }
 
@@ -152,7 +153,7 @@ class TokenEndpointSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults,
+        Lifetimes(LifetimePolicy.defaults),
         signer = Some(
           TokenService.Signing(
             unsafe(kots.oauth2.core.Issuer.from("https://server.example")),
@@ -410,7 +411,7 @@ class TokenEndpointSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults,
+        Lifetimes(LifetimePolicy.defaults),
         Some(
           TokenService.Signing(
             unsafe(kots.oauth2.core.Issuer.from("https://server.example")),

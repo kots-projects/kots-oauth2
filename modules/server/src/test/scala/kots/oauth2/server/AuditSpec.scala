@@ -15,6 +15,7 @@ import kots.oauth2.core.CodeChallengeMethod
 import kots.oauth2.core.CodeVerifier
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.Pkce
 import kots.oauth2.core.RedirectUri
@@ -97,7 +98,7 @@ class AuditSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults,
+        Lifetimes(LifetimePolicy.defaults),
         None,
         Some(log)
       )

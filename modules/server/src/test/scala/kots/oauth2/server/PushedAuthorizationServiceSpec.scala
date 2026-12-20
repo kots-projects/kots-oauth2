@@ -10,6 +10,7 @@ import kots.oauth2.core.ClientSecretHash
 import kots.oauth2.core.Clock
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.RedirectUri
 import kots.oauth2.core.RequestUri
@@ -59,7 +60,10 @@ class PushedAuthorizationServiceSpec extends CatsEffectSuite {
     InMemoryPushedRequestStore
       .create[IO](clock)
       .map(pushed =>
-        (new PushedAuthorizationService[IO](pushed, clock, entropy, LifetimePolicy.defaults), pushed)
+        (
+          new PushedAuthorizationService[IO](pushed, clock, entropy, Lifetimes(LifetimePolicy.defaults)),
+          pushed
+        )
       )
   }
 

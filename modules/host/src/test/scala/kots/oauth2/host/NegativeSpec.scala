@@ -23,6 +23,7 @@ import kots.oauth2.core.Entropy
 import kots.oauth2.core.Issuer
 import kots.oauth2.core.JwtId
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.Pkce
 import kots.oauth2.core.RedirectUri
@@ -174,14 +175,14 @@ class NegativeSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults,
+        Lifetimes(LifetimePolicy.defaults),
         Some(TokenService.Signing(issuer, Fakes.signingKey))
       )
       proofs = TokenEndpoint.Proofs(new DpopProofs[IO](replays, clock), TokenUri)
       authorization = new AuthorizationEndpoint[IO](
         clients,
         login,
-        new AuthorizationService[IO](codes, consents, clock, entropy, LifetimePolicy.defaults),
+        new AuthorizationService[IO](codes, consents, clock, entropy, Lifetimes(LifetimePolicy.defaults)),
         issuer
       )
     } yield (

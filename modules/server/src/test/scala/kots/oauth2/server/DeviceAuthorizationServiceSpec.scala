@@ -12,6 +12,7 @@ import kots.oauth2.core.DeviceAuthorizationRequest
 import kots.oauth2.core.EndpointUri
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.Scopes
 import kots.oauth2.store.Client
@@ -52,7 +53,13 @@ class DeviceAuthorizationServiceSpec extends CatsEffectSuite {
       .create[IO](clock)
       .map(devices =>
         (
-          new DeviceAuthorizationService[IO](devices, clock, entropy, LifetimePolicy.defaults, verification),
+          new DeviceAuthorizationService[IO](
+            devices,
+            clock,
+            entropy,
+            Lifetimes(LifetimePolicy.defaults),
+            verification
+          ),
           devices
         )
       )
@@ -97,7 +104,7 @@ class DeviceAuthorizationServiceSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults,
+        Lifetimes(LifetimePolicy.defaults),
         verification
       )
       first <- service.authorize(request(Some("read")), client)

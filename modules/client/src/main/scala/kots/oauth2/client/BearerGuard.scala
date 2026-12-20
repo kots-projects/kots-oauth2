@@ -1,7 +1,5 @@
 package kots.oauth2.client
 
-import java.time.Duration
-
 import cats.syntax.all._
 import cats.Monad
 
@@ -9,6 +7,7 @@ import kots.oauth2.core.Acr
 import kots.oauth2.core.Audience
 import kots.oauth2.core.CertificateThumbprint
 import kots.oauth2.core.Clock
+import kots.oauth2.core.ClockSkew
 import kots.oauth2.core.Issuer
 import kots.oauth2.core.KeyThumbprint
 import kots.oauth2.core.ParseFailure
@@ -24,7 +23,7 @@ final class BearerGuard[F[_]: Monad](
     clock: Clock[F],
     audience: Audience,
     tokenTypes: Set[String] = Set(Jwt.AccessTokenType),
-    skew: Duration = BearerGuard.DefaultSkew
+    skew: ClockSkew = ClockSkew.default
 ) {
 
   def verify(
@@ -85,8 +84,6 @@ final class BearerGuard[F[_]: Monad](
 }
 
 object BearerGuard {
-
-  val DefaultSkew: Duration = Duration.ofSeconds(60L)
 
   val Scheme: String = "Bearer "
 

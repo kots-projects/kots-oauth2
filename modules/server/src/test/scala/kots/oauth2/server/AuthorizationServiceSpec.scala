@@ -16,6 +16,7 @@ import kots.oauth2.core.CodeVerifier
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.Lifetime
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.Pkce
 import kots.oauth2.core.RedirectUri
@@ -72,7 +73,7 @@ class AuthorizationServiceSpec extends CatsEffectSuite {
 
   private def serviceOf(
       clock: Clock[IO] = new Ticking(Start),
-      policy: LifetimePolicy = LifetimePolicy.defaults
+      policy: Lifetimes = Lifetimes(LifetimePolicy.defaults)
   ): IO[(AuthorizationService[IO], InMemoryCodeStore[IO], Clock[IO])] = {
     val entropy = new Entropy[IO] {
       def bytes(n: Int): IO[Array[Byte]] = IO.pure(Array.fill(n)(7.toByte))
@@ -92,7 +93,10 @@ class AuthorizationServiceSpec extends CatsEffectSuite {
     for {
       codes <- InMemoryCodeStore.create[IO](clock)
       consents <- InMemoryConsentStore.create[IO]
-    } yield (new AuthorizationService[IO](codes, consents, clock, entropy, LifetimePolicy.defaults), consents)
+    } yield (
+      new AuthorizationService[IO](codes, consents, clock, entropy, Lifetimes(LifetimePolicy.defaults)),
+      consents
+    )
   }
 
   private def client(
@@ -230,7 +234,7 @@ class AuthorizationServiceSpec extends CatsEffectSuite {
     val registered = client(Set(callback), "read")
     val ticking = new Ticking(Start)
     for {
-      triple <- serviceOf(ticking, policy)
+      triple <- serviceOf(ticking, Lifetimes(policy))
       (service, codes, _) = triple
       issued <- service.issue(
         request(Some(callback), Some("read"), Some(pkce)),

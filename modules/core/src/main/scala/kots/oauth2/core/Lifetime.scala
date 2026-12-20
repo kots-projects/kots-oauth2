@@ -49,3 +49,31 @@ object LifetimePolicy {
     case TokenType.DeviceCode        => policy.deviceCode
   }
 }
+
+/** Lifetimes by client; a client without its own policy gets the fallback. */
+final case class Lifetimes(fallback: LifetimePolicy, clients: Map[ClientId, LifetimePolicy] = Map.empty) {
+
+  /** The lifetime of a token of the type issued to the client. */
+  def of(client: ClientId, tokenType: TokenType): Lifetime =
+    LifetimePolicy.of(clients.getOrElse(client, fallback), tokenType)
+}
+
+/** The clock difference a verifier tolerates, from zero up to the bound. */
+final case class ClockSkew private (duration: java.time.Duration)
+
+object ClockSkew {
+
+  /** The largest skew a verifier may tolerate. */
+  val Bound: java.time.Duration = java.time.Duration.ofMinutes(5L)
+
+  /** No tolerance. */
+  val zero: ClockSkew = new ClockSkew(java.time.Duration.ZERO)
+
+  /** The tolerance used where none is configured. */
+  val default: ClockSkew = new ClockSkew(java.time.Duration.ofSeconds(60L))
+
+  def from(duration: java.time.Duration): Either[ParseFailure, ClockSkew] =
+    if (duration.isNegative) Left(ParseFailure("ClockSkew", "negative"))
+    else if (duration.compareTo(Bound) > 0) Left(ParseFailure("ClockSkew", "above the bound"))
+    else Right(new ClockSkew(duration))
+}

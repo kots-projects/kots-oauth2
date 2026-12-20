@@ -13,6 +13,7 @@ import kots.oauth2.core.AuthorizationDetailsDocument
 import kots.oauth2.core.CertificateThumbprint
 import kots.oauth2.core.ClientId
 import kots.oauth2.core.Clock
+import kots.oauth2.core.ClockSkew
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.GrantId
 import kots.oauth2.core.GrantType
@@ -21,7 +22,7 @@ import kots.oauth2.core.Issuer
 import kots.oauth2.core.JwtId
 import kots.oauth2.core.KeyThumbprint
 import kots.oauth2.core.Lifetime
-import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.OAuth2Error
 import kots.oauth2.core.Pkce
 import kots.oauth2.core.RedirectUri
@@ -57,7 +58,7 @@ final class TokenService[F[_]: Monad](
     devices: DeviceStore[F],
     clock: Clock[F],
     entropy: Entropy[F],
-    policy: LifetimePolicy,
+    policy: Lifetimes,
     signer: Option[TokenService.Signing] = None,
     audit: Option[AuditLog[F]] = None,
     identityAssertions: Option[TokenService.IdentityAssertions[F]] = None
@@ -157,7 +158,7 @@ final class TokenService[F[_]: Monad](
                   case Some(_) =>
                     val refreshExpiresAt =
                       if (client.confidential)
-                        Some(Lifetime.expiresAt(now, LifetimePolicy.of(policy, TokenType.Refresh)))
+                        Some(Lifetime.expiresAt(now, policy.of(client.id, TokenType.Refresh)))
                       else None
                     bound(request.resource.orElse(record.resource)) match {
                       case Left(error)     => error.asLeft[IssuedToken].pure[F]
@@ -373,7 +374,7 @@ final class TokenService[F[_]: Monad](
   ): F[Either[OAuth2Error, IssuedToken]] =
     clock.instant.flatMap { now =>
       val refreshExpiresAt =
-        if (client.confidential) Some(Lifetime.expiresAt(now, LifetimePolicy.of(policy, TokenType.Refresh)))
+        if (client.confidential) Some(Lifetime.expiresAt(now, policy.of(client.id, TokenType.Refresh)))
         else None
       bound(resource) match {
         case Left(error)     => error.asLeft[IssuedToken].pure[F]
@@ -489,7 +490,7 @@ final class TokenService[F[_]: Monad](
     }
 
   private def issue(mint: TokenService.Mint): F[Either[OAuth2Error, IssuedToken]] = {
-    val accessExpiresAt = Lifetime.expiresAt(mint.now, LifetimePolicy.of(policy, TokenType.Access))
+    val accessExpiresAt = Lifetime.expiresAt(mint.now, policy.of(mint.clientId, TokenType.Access))
     for {
       grant <- grantIdOf(mint)
       access <- entropy.bytes(TokenService.TokenEntropyBytes)
@@ -592,7 +593,7 @@ object TokenService {
       assertionIssuers: AssertionIssuers[F],
       replays: ReplayStore[F],
       clock: Clock[F],
-      skew: java.time.Duration = java.time.Duration.ofSeconds(60L)
+      skew: ClockSkew = ClockSkew.default
   )
 
   private[server] final case class Mint(

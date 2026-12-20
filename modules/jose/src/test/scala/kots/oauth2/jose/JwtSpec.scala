@@ -5,6 +5,7 @@ import java.util.Base64
 
 import kots.oauth2.core.Audience
 import kots.oauth2.core.ClientId
+import kots.oauth2.core.ClockSkew
 import kots.oauth2.core.Issuer
 import kots.oauth2.core.JwtId
 import kots.oauth2.core.Scopes
@@ -105,7 +106,13 @@ class JwtSpec extends FunSuite {
     val later = Start.plusSeconds(3600L)
     assert(Jwt.claims(compact, published, later).isLeft)
     assertEquals(
-      Jwt.claims(compact, published, later, Set(Jwt.AccessTokenType), java.time.Duration.ofSeconds(60L)),
+      Jwt.claims(
+        compact,
+        published,
+        later,
+        Set(Jwt.AccessTokenType),
+        ClockSkew.from(java.time.Duration.ofSeconds(60L)).toOption.get
+      ),
       Right(claims)
     )
   }
@@ -115,7 +122,13 @@ class JwtSpec extends FunSuite {
     val compact = Jwt.issue(Fakes.signingKey, stepped).toOption.get
     assert(Jwt.claims(compact, published, Start).isLeft)
     assertEquals(
-      Jwt.claims(compact, published, Start, Set(Jwt.AccessTokenType), java.time.Duration.ofSeconds(120L)),
+      Jwt.claims(
+        compact,
+        published,
+        Start,
+        Set(Jwt.AccessTokenType),
+        ClockSkew.from(java.time.Duration.ofSeconds(120L)).toOption.get
+      ),
       Right(stepped)
     )
   }
@@ -125,8 +138,26 @@ class JwtSpec extends FunSuite {
     val compact = Jwt.issue(Fakes.signingKey, future).toOption.get
     assert(Jwt.claims(compact, published, Start).isLeft)
     assertEquals(
-      Jwt.claims(compact, published, Start, Set(Jwt.AccessTokenType), java.time.Duration.ofSeconds(120L)),
+      Jwt.claims(
+        compact,
+        published,
+        Start,
+        Set(Jwt.AccessTokenType),
+        ClockSkew.from(java.time.Duration.ofSeconds(120L)).toOption.get
+      ),
       Right(future)
+    )
+  }
+
+  test("a skew reaches verification only as a bounded value") {
+    assertEquals(
+      compileErrors("Jwt.claims(\"\", published, Start, Set(Jwt.AccessTokenType), ClockSkew.zero)"),
+      ""
+    )
+    assert(
+      compileErrors(
+        "Jwt.claims(\"\", published, Start, Set(Jwt.AccessTokenType), java.time.Duration.ofHours(1L))"
+      ).nonEmpty
     )
   }
 

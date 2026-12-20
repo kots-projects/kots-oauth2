@@ -10,6 +10,7 @@ import kots.oauth2.core.Audience
 import kots.oauth2.core.AuthorizationDetails
 import kots.oauth2.core.CertificateThumbprint
 import kots.oauth2.core.ClientId
+import kots.oauth2.core.ClockSkew
 import kots.oauth2.core.Issuer
 import kots.oauth2.core.JwtId
 import kots.oauth2.core.KeyId
@@ -74,23 +75,27 @@ object Jwt {
       keys: Jwks,
       now: Instant,
       types: Set[String] = Set(AccessTokenType),
-      skew: java.time.Duration = java.time.Duration.ZERO
+      skew: ClockSkew = ClockSkew.zero
   ): Either[ParseFailure, JwtClaims] =
     for {
       payload <- types.toList
         .map(typ => Jws.verify(compact, keys, typ))
         .reduceLeft((first, second) => first.orElse(second))
       parsed <- parse(payload)
-      _ <- Either.cond(now.minus(skew).isBefore(parsed.expiresAt), (), ParseFailure("Jwt", "expired"))
       _ <- Either.cond(
-        !now.plus(skew).isBefore(parsed.issuedAt),
+        now.minus(skew.duration).isBefore(parsed.expiresAt),
+        (),
+        ParseFailure("Jwt", "expired")
+      )
+      _ <- Either.cond(
+        !now.plus(skew.duration).isBefore(parsed.issuedAt),
         (),
         ParseFailure("Jwt", "issued in the future")
       )
       _ <- parsed.notBefore match {
         case None        => Right(())
         case Some(valid) =>
-          Either.cond(!now.plus(skew).isBefore(valid), (), ParseFailure("Jwt", "not yet valid"))
+          Either.cond(!now.plus(skew.duration).isBefore(valid), (), ParseFailure("Jwt", "not yet valid"))
       }
     } yield parsed
 

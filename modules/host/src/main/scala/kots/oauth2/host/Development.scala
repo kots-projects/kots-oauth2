@@ -23,6 +23,7 @@ import kots.oauth2.core.Entropy
 import kots.oauth2.core.GrantType
 import kots.oauth2.core.Issuer
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.ProtectedResourceMetadata
 import kots.oauth2.core.RedirectUri
@@ -193,7 +194,7 @@ object Development {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults,
+        Lifetimes(LifetimePolicy.defaults),
         Some(signing),
         Some(audit),
         issuers.map(TokenService.IdentityAssertions(issuer, _, replays, clock))
@@ -215,7 +216,13 @@ object Development {
             new AuthorizationEndpoint[F](
               clients,
               login,
-              new AuthorizationService[F](codes, consents, clock, entropy, LifetimePolicy.defaults),
+              new AuthorizationService[F](
+                codes,
+                consents,
+                clock,
+                entropy,
+                Lifetimes(LifetimePolicy.defaults)
+              ),
               issuer,
               Some(pushed)
             ),
@@ -224,7 +231,7 @@ object Development {
           Server.par(
             new PushedAuthorizationEndpoint[F](
               authentication,
-              new PushedAuthorizationService[F](pushed, clock, entropy, LifetimePolicy.defaults)
+              new PushedAuthorizationService[F](pushed, clock, entropy, Lifetimes(LifetimePolicy.defaults))
             )
           ),
           Server.register(registration),
@@ -248,7 +255,7 @@ object Development {
                   devices,
                   clock,
                   entropy,
-                  LifetimePolicy.defaults,
+                  Lifetimes(LifetimePolicy.defaults),
                   endpoint(Endpoints.VerificationPath)
                 )
               )

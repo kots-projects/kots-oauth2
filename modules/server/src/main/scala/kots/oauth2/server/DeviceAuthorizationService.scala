@@ -9,7 +9,7 @@ import kots.oauth2.core.DeviceCode
 import kots.oauth2.core.EndpointUri
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.Lifetime
-import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.OAuth2Error
 import kots.oauth2.core.TokenType
 import kots.oauth2.core.UserCode
@@ -22,7 +22,7 @@ final class DeviceAuthorizationService[F[_]: Monad](
     devices: DeviceStore[F],
     clock: Clock[F],
     entropy: Entropy[F],
-    policy: LifetimePolicy,
+    policy: Lifetimes,
     verificationUri: EndpointUri
 ) {
 
@@ -47,7 +47,7 @@ final class DeviceAuthorizationService[F[_]: Monad](
           result <- minted.fold(
             error => error.asLeft[DeviceAuthorizationResponse].pure[F],
             { case (deviceCode, userCode) =>
-              val lifetime = LifetimePolicy.of(policy, TokenType.DeviceCode)
+              val lifetime = policy.of(client.id, TokenType.DeviceCode)
               devices
                 .save(
                   DeviceRecord(

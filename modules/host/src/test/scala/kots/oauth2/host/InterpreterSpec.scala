@@ -21,6 +21,7 @@ import kots.oauth2.core.EndpointUri
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.Issuer
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.OAuth2Error
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.Pkce
@@ -207,13 +208,13 @@ class InterpreterSpec extends CatsEffectSuite {
       authorization = new AuthorizationEndpoint[IO](
         clients,
         login,
-        new AuthorizationService[IO](codes, consents, clock, entropy, LifetimePolicy.defaults),
+        new AuthorizationService[IO](codes, consents, clock, entropy, Lifetimes(LifetimePolicy.defaults)),
         unsafe(Issuer.from("https://server.example")),
         Some(pushed)
       )
       par = new PushedAuthorizationEndpoint[IO](
         authentication,
-        new PushedAuthorizationService[IO](pushed, clock, entropy, LifetimePolicy.defaults)
+        new PushedAuthorizationService[IO](pushed, clock, entropy, Lifetimes(LifetimePolicy.defaults))
       )
       registration = new RegistrationEndpoint[IO](
         new RegistrationService[IO](
@@ -227,7 +228,13 @@ class InterpreterSpec extends CatsEffectSuite {
       introspection = new IntrospectionEndpoint[IO](authentication, tokens, grants)
       device = new DeviceAuthorizationEndpoint[IO](
         authentication,
-        new DeviceAuthorizationService[IO](devices, clock, entropy, LifetimePolicy.defaults, verification)
+        new DeviceAuthorizationService[IO](
+          devices,
+          clock,
+          entropy,
+          Lifetimes(LifetimePolicy.defaults),
+          verification
+        )
       )
       limiter <- kots.oauth2.store.memory.InMemoryRateLimiter.create[IO](clock, 30, 60L)
       approval = new kots.oauth2.server.DeviceVerificationEndpoint[IO](devices, login, "form-secret", clock)
@@ -243,7 +250,15 @@ class InterpreterSpec extends CatsEffectSuite {
           Server.token(
             new TokenEndpoint[IO](
               authentication,
-              new TokenService[IO](codes, tokens, grants, devices, clock, entropy, LifetimePolicy.defaults),
+              new TokenService[IO](
+                codes,
+                tokens,
+                grants,
+                devices,
+                clock,
+                entropy,
+                Lifetimes(LifetimePolicy.defaults)
+              ),
               None,
               Set("10.0.0.1")
             )
@@ -1159,7 +1174,15 @@ class InterpreterSpec extends CatsEffectSuite {
       limiter <- kots.oauth2.store.memory.InMemoryRateLimiter.create[IO](clock, 2, 60L)
       endpoint = new TokenEndpoint[IO](
         new RegisteredClientAuthentication[IO](clients),
-        new TokenService[IO](codes, tokens, grants, devices, clock, entropy, LifetimePolicy.defaults)
+        new TokenService[IO](
+          codes,
+          tokens,
+          grants,
+          devices,
+          clock,
+          entropy,
+          Lifetimes(LifetimePolicy.defaults)
+        )
       )
       served = Interpreter.routes[IO](
         List(Server.token(kots.oauth2.server.Throttle.token(limiter, endpoint)))

@@ -7,7 +7,7 @@ import kots.oauth2.core.AuthorizationRequest
 import kots.oauth2.core.Clock
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.Lifetime
-import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.OAuth2Error
 import kots.oauth2.core.RequestUri
 import kots.oauth2.core.TokenType
@@ -20,7 +20,7 @@ final class PushedAuthorizationService[F[_]: Monad](
     pushed: PushedRequestStore[F],
     clock: Clock[F],
     entropy: Entropy[F],
-    policy: LifetimePolicy
+    policy: Lifetimes
 ) {
 
   def push(
@@ -33,7 +33,7 @@ final class PushedAuthorizationService[F[_]: Monad](
       case Right(request) if request.clientId != client.id =>
         (OAuth2Error.InvalidRequest(Some("client_id does not match")): OAuth2Error).asLeft.pure[F]
       case Right(_) =>
-        val lifetime = LifetimePolicy.of(policy, TokenType.AuthorizationCode)
+        val lifetime = policy.of(client.id, TokenType.AuthorizationCode)
         for {
           now <- clock.instant
           raw <- entropy.bytes(PushedAuthorizationService.UriEntropyBytes)

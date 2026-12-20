@@ -12,6 +12,7 @@ import kots.oauth2.core.Clock
 import kots.oauth2.core.CodeChallenge
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.RedirectUri
 import kots.oauth2.core.Scopes
@@ -91,7 +92,7 @@ class AuthorizationEndpointSpec extends CatsEffectSuite {
     } yield new AuthorizationEndpoint[IO](
       clients,
       login,
-      new AuthorizationService[IO](codes, consents, clock, entropy, LifetimePolicy.defaults),
+      new AuthorizationService[IO](codes, consents, clock, entropy, Lifetimes(LifetimePolicy.defaults)),
       issuer
     )
   }
@@ -138,7 +139,7 @@ class AuthorizationEndpointSpec extends CatsEffectSuite {
       new AuthorizationEndpoint[IO](
         clients,
         login,
-        new AuthorizationService[IO](codes, consents, clock, entropy, LifetimePolicy.defaults),
+        new AuthorizationService[IO](codes, consents, clock, entropy, Lifetimes(LifetimePolicy.defaults)),
         issuer,
         Some(pushed)
       ),

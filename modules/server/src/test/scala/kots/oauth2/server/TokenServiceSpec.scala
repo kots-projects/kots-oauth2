@@ -17,6 +17,7 @@ import kots.oauth2.core.Entropy
 import kots.oauth2.core.GrantId
 import kots.oauth2.core.Lifetime
 import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.ParseFailure
 import kots.oauth2.core.Pkce
 import kots.oauth2.core.RedirectUri
@@ -92,13 +93,14 @@ class TokenServiceSpec extends CatsEffectSuite {
   private def request(
       code: String,
       verifier: CodeVerifier,
-      redirect: Option[RedirectUri] = None
+      redirect: Option[RedirectUri] = None,
+      client: ClientId = clientId
   ): TokenRequest.Code =
-    TokenRequest.Code(unsafe(AuthorizationCode.from(code)), redirect, verifier, clientId)
+    TokenRequest.Code(unsafe(AuthorizationCode.from(code)), redirect, verifier, client)
 
   private def setup(
       stored: CodeRecord,
-      policy: LifetimePolicy = LifetimePolicy.defaults
+      policy: Lifetimes = Lifetimes(LifetimePolicy.defaults)
   ): IO[(TokenService[IO], InMemoryTokenStore[IO], InMemoryGrantStore[IO])] = {
     val clock = new Clock[IO] {
       def instant: IO[Instant] = IO.pure(Start)
@@ -147,7 +149,7 @@ class TokenServiceSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults,
+        Lifetimes(LifetimePolicy.defaults),
         Some(signing)
       ),
       tokens
@@ -236,7 +238,15 @@ class TokenServiceSpec extends CatsEffectSuite {
       devices <- InMemoryDeviceStore.create[IO](clock)
       _ <- devices.save(stored)
     } yield (
-      new TokenService[IO](codes, tokens, grants, devices, clock, entropy, LifetimePolicy.defaults),
+      new TokenService[IO](
+        codes,
+        tokens,
+        grants,
+        devices,
+        clock,
+        entropy,
+        Lifetimes(LifetimePolicy.defaults)
+      ),
       devices,
       advance
     )
@@ -521,12 +531,34 @@ class TokenServiceSpec extends CatsEffectSuite {
       refreshToken = unsafe(Lifetime.fromSeconds(120L))
     )
     for {
-      triple <- setup(record("code-1"), policy)
+      triple <- setup(record("code-1"), Lifetimes(policy))
       (service, _, _) = triple
       result <- service.authorizationCode(request("code-1", verifier), client())
     } yield {
       assertEquals(result.toOption.map(_.record.accessExpiresAt), Some(Start.plusSeconds(60L)))
       assertEquals(result.toOption.map(_.record.refreshExpiresAt), Some(Some(Start.plusSeconds(120L))))
+    }
+  }
+
+  test("exchange applies the lifetime policy of the client, and the fallback to others") {
+    val short = LifetimePolicy.defaults.copy(
+      accessToken = unsafe(Lifetime.fromSeconds(60L)),
+      refreshToken = unsafe(Lifetime.fromSeconds(120L))
+    )
+    val lifetimes = Lifetimes(LifetimePolicy.defaults, Map(clientId -> short))
+    for {
+      own <- setup(record("code-1"), lifetimes)
+      other <- setup(record("code-2", client = otherClientId), lifetimes)
+      mine <- own._1.authorizationCode(request("code-1", verifier), client())
+      theirs <- other._1.authorizationCode(
+        request("code-2", verifier, client = otherClientId),
+        client(otherClientId)
+      )
+    } yield {
+      assertEquals(mine.toOption.map(_.record.accessExpiresAt), Some(Start.plusSeconds(60L)))
+      assertEquals(theirs.toOption.map(_.record.accessExpiresAt), Some(Start.plusSeconds(3600L)))
+      assertEquals(mine.toOption.map(_.record.refreshExpiresAt), Some(Some(Start.plusSeconds(120L))))
+      assertEquals(theirs.toOption.map(_.record.refreshExpiresAt), Some(Some(Start.plusSeconds(2592000L))))
     }
   }
 
@@ -725,7 +757,7 @@ class TokenServiceSpec extends CatsEffectSuite {
       refreshToken = unsafe(Lifetime.fromSeconds(120L))
     )
     for {
-      triple <- setup(record("code-1"), policy)
+      triple <- setup(record("code-1"), Lifetimes(policy))
       (service, _, _) = triple
       first <- service.authorizationCode(request("code-1", verifier), client())
       issued = first.toOption.get
@@ -911,7 +943,7 @@ class TokenServiceSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults
+        Lifetimes(LifetimePolicy.defaults)
       )
       barrierFree = new TokenService[IO](
         codes,
@@ -920,7 +952,7 @@ class TokenServiceSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults
+        Lifetimes(LifetimePolicy.defaults)
       )
       first <- barrierFree.authorizationCode(request("code-1", verifier), client())
       issued = first.toOption.get
@@ -952,7 +984,15 @@ class TokenServiceSpec extends CatsEffectSuite {
       }
       codes <- InMemoryCodeStore.create[IO](clock)
       devices <- InMemoryDeviceStore.create[IO](clock)
-      racer = new TokenService[IO](codes, tokens, racing, devices, clock, entropy, LifetimePolicy.defaults)
+      racer = new TokenService[IO](
+        codes,
+        tokens,
+        racing,
+        devices,
+        clock,
+        entropy,
+        Lifetimes(LifetimePolicy.defaults)
+      )
       _ <- racer.refresh(TokenRequest.Refresh(issued.refreshToken.get, None, clientId), client())
       grant <- grants.find(issued.record.grantId)
     } yield assertEquals(grant.map(_.revoked), Some(true))
@@ -1074,7 +1114,7 @@ class TokenServiceSpec extends CatsEffectSuite {
         devices,
         clock,
         entropy,
-        LifetimePolicy.defaults,
+        Lifetimes(LifetimePolicy.defaults),
         audit = audit,
         identityAssertions =
           if (configured)

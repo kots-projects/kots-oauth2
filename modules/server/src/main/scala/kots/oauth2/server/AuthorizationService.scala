@@ -13,7 +13,7 @@ import kots.oauth2.core.Clock
 import kots.oauth2.core.CodeChallengeMethod
 import kots.oauth2.core.Entropy
 import kots.oauth2.core.Lifetime
-import kots.oauth2.core.LifetimePolicy
+import kots.oauth2.core.Lifetimes
 import kots.oauth2.core.OAuth2Error
 import kots.oauth2.core.Pkce
 import kots.oauth2.core.RedirectUri
@@ -30,7 +30,7 @@ final class AuthorizationService[F[_]: Monad](
     consent: ConsentStore[F],
     clock: Clock[F],
     entropy: Entropy[F],
-    policy: LifetimePolicy
+    policy: Lifetimes
 ) {
 
   def issue(
@@ -116,7 +116,7 @@ final class AuthorizationService[F[_]: Monad](
                 scopes = scopes,
                 details = details,
                 pkce = Some(pkce),
-                expiresAt = Lifetime.expiresAt(now, LifetimePolicy.of(policy, TokenType.AuthorizationCode)),
+                expiresAt = Lifetime.expiresAt(now, policy.of(clientId, TokenType.AuthorizationCode)),
                 resource = resource
               )
             )
