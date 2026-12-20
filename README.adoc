@@ -1,5 +1,7 @@
 = kots-oauth2
 
+image:https://github.com/kots-projects/kots-oauth2/actions/workflows/ci.yml/badge.svg?branch=master[build,link=https://github.com/kots-projects/kots-oauth2/actions/workflows/ci.yml]
+
 An OAuth 2.0 authorization server and client in Scala: a pure core on Cats, tapir endpoint
 descriptions, and an http4s backend. Cross-built for Scala 2.13 and 3.
 
