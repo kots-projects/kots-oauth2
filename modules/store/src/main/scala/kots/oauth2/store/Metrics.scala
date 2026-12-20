@@ -2,7 +2,8 @@ package kots.oauth2.store
 
 import cats.Applicative
 
-final case class Observation(path: String, status: Int, nanos: Long)
+/** One answered request: its endpoint template, status, error code, latency. */
+final case class Observation(path: String, status: Int, error: Option[String], nanos: Long)
 
 trait Metrics[F[_]] {
 

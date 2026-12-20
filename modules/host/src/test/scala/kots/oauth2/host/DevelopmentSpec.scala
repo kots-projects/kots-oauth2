@@ -320,4 +320,15 @@ class DevelopmentSpec extends CatsEffectSuite {
     )
     assert(DevServer.signIn(Some("not an address")).isLeft)
   }
+
+  test("the assembled routes count each answer under the template of its endpoint") {
+    for {
+      metrics <- kots.oauth2.store.memory.InMemoryMetrics.create[IO]
+      served <- Development.assembled[IO](metrics = Some(metrics)).map(_._1)
+      _ <- List("first", "second").traverse_ { id =>
+        served.run(Request[IO](method = Method.GET, uri = Uri.unsafeFromString(s"/register/$id"))).value
+      }
+      counters <- metrics.counters
+    } yield assertEquals(counters.keySet.map(_._1), Set("/register/{client_id}"))
+  }
 }

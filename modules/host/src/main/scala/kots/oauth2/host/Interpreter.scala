@@ -3,6 +3,7 @@ package kots.oauth2.host
 import cats.effect.Async
 import kots.oauth2.core.OAuth2Error
 import kots.oauth2.http.Endpoints
+import kots.oauth2.store.Metrics
 import org.http4s.HttpRoutes
 import sttp.model.StatusCode
 import sttp.tapir.header
@@ -18,6 +19,10 @@ object Interpreter {
 
   def routes[F[_]: Async](endpoints: List[ServerEndpoint[Any, F]]): HttpRoutes[F] =
     Http4sServerInterpreter[F](options[F]).toRoutes(endpoints)
+
+  /** The routes, each answer counted under the path template of its endpoint. */
+  def measured[F[_]: Async](metrics: Metrics[F], endpoints: List[ServerEndpoint[Any, F]]): HttpRoutes[F] =
+    Measured(metrics, endpoints.map(_.showPathTemplate(showQueryParam = None)).distinct, routes(endpoints))
 
   private def options[F[_]: Async]: Http4sServerOptions[F] =
     Http4sServerOptions

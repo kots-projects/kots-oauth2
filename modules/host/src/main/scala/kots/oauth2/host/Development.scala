@@ -57,6 +57,7 @@ import kots.oauth2.server.TokenService
 import kots.oauth2.store.Client
 import kots.oauth2.store.ClientErasure
 import kots.oauth2.store.ConsentRecord
+import kots.oauth2.store.Metrics
 import kots.oauth2.store.memory.InMemoryAuditLog
 import kots.oauth2.store.memory.InMemoryClientStore
 import kots.oauth2.store.memory.InMemoryCodeStore
@@ -120,7 +121,8 @@ object Development {
       issuers: Option[AssertionIssuers[F]] = None,
       served: String = SeedIssuer,
       signIn: Option[EndpointUri] = None,
-      proxies: Set[String] = Set.empty
+      proxies: Set[String] = Set.empty,
+      metrics: Option[Metrics[F]] = None
   ): F[(HttpRoutes[F], List[F[Int]])] = {
     val clock = systemClock[F]
     def unsafe[A](parsed: Either[ParseFailure, A]): A =
@@ -210,7 +212,8 @@ object Development {
       verification = new DeviceVerificationEndpoint[F](devices, login, SeedFormSecret, clock)
     } yield assembledOf(
       List(codes.sweep, tokens.sweep, devices.sweep, pushed.sweep, replays.sweep),
-      Interpreter.routes[F](
+      Interpreter.measured[F](
+        metrics.getOrElse(Metrics.noop[F]),
         List(
           Server.authorize(
             new AuthorizationEndpoint[F](
@@ -297,18 +300,21 @@ object Development {
       proxies: Set[String] = Set.empty
   ): Resource[F, org.http4s.server.Server] =
     Resource
-      .eval(assembled[F](issuers, served, signIn, proxies))
-      .flatMap { case (bound, sweeps) =>
-        Resource.eval(InMemoryMetrics.create[F]).flatMap { metrics =>
-          Resource.eval(secureEntropy[F]).flatMap { entropy =>
-            EmberServerBuilder
-              .default[F]
-              .withHost(Development.AnyHost)
-              .withPort(port)
-              .withHttpApp(Correlated(entropy, Measured(metrics, bound)).orNotFound)
-              .build
-              .flatMap(server => Sweeper.stream[F](SweepInterval, sweeps).compile.drain.background.as(server))
-          }
+      .eval(InMemoryMetrics.create[F])
+      .flatMap { metrics =>
+        Resource.eval(assembled[F](issuers, served, signIn, proxies, Some(metrics))).flatMap {
+          case (bound, sweeps) =>
+            Resource.eval(secureEntropy[F]).flatMap { entropy =>
+              EmberServerBuilder
+                .default[F]
+                .withHost(Development.AnyHost)
+                .withPort(port)
+                .withHttpApp(Correlated(entropy, bound).orNotFound)
+                .build
+                .flatMap(server =>
+                  Sweeper.stream[F](SweepInterval, sweeps).compile.drain.background.as(server)
+                )
+            }
         }
       }
 
