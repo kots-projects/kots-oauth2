@@ -31,7 +31,7 @@ lazy val commonSettings = Seq(
     "-feature",
     "-Xfatal-warnings"
   ) ++ (CrossVersion.partialVersion(scalaVersion.value) match {
-    case Some((2, 13)) => Seq("-Xlint", "-Wunused")
+    case Some((2, 13)) => Seq("-Xlint", "-Wunused", "-Xsource:3-cross")
     case _             => Seq("-Wunused:all")
   }),
   Compile / console / scalacOptions := Seq.empty,
